@@ -10,7 +10,7 @@ export const profile = {
     "I love tech, and I have a love-hate relationship with software. What I like making most is sandboxes and simulations: things you can poke at, where the details hold up. A gun where you actually seat the magazine and rack the slide. A car with a dashboard where every switch works. A coffee game where you can brew a cup the way a real coffee snob would.",
     "The games I keep coming back to are Breath of the Wild and Tears of the Kingdom, because their worlds run on rules: fire cooks food, metal conducts electricity, and things just interact. That's the kind of thing I try to build, even in small projects. Below are finished tools, playable prototypes and a few unfinished experiments.",
   ],
-  email: '',            // your public email, e.g. 'you@example.com' — shown as a link when set
+  email: 'itsklosop@gmail.com',            // your public email, e.g. 'you@example.com' — shown as a link when set
   links: [
     { label: 'GitHub', href: 'https://github.com/Klosop' },
   ] as { label: string; href: string }[],
