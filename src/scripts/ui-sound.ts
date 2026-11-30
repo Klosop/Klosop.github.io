@@ -1,10 +1,20 @@
-// UI sounds: soft mechanical ticks on hover, a click on press. On by default; the header
-// keycap mutes them and tells the sandbox (window 'klosop:sound'). Browsers only allow audio
-// after a user gesture, so the AudioContext is created on the first pointerdown/keydown.
+// UI sounds, set by the fire selector in the header:
+//   SAFE ('off')  — silent
+//   SEMI ('semi') — a click when you press something
+//   AUTO ('on')   — clicks plus soft ticks on hover (default)
+// The mode is stored in localStorage 'klosop_sound' and broadcast as window
+// 'klosop:sound' { on, mode } so the sandbox, shifter and gun parts follow it.
+// Browsers only allow audio after a gesture, so the AudioContext starts on the first one.
 
+export type SoundMode = 'off' | 'semi' | 'on';
+const MODES: SoundMode[] = ['off', 'semi', 'on'];
 const KEY = 'klosop_sound';
-let on = true;
-try { on = localStorage.getItem(KEY) !== 'off'; } catch { /* storage blocked */ }
+
+let mode: SoundMode = 'on';
+try {
+  const saved = localStorage.getItem(KEY);
+  if (saved === 'off' || saved === 'semi' || saved === 'on') mode = saved;
+} catch { /* storage blocked */ }
 
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
@@ -26,8 +36,8 @@ function ensure(): AudioContext | null {
 }
 
 /** A short filtered noise burst + a pitched blip: reads as a switch or keycap. */
-function click(pitch: number, level: number, length = 0.035) {
-  if (!on || !ctx || !out || !noise || ctx.state !== 'running') return;
+function click(pitch: number, level: number, length = 0.035, force = false) {
+  if ((mode === 'off' && !force) || !ctx || !out || !noise || ctx.state !== 'running') return;
   const t = ctx.currentTime;
   const src = ctx.createBufferSource();
   src.buffer = noise;
@@ -50,21 +60,31 @@ function click(pitch: number, level: number, length = 0.035) {
   osc.start(t); osc.stop(t + length + 0.01);
 }
 
-const INTERACTIVE = 'a, button, .key, .cart, [role="button"]';
+/** The selector's detent: a heavier two-stage click, played even when switching to SAFE. */
+function detent() {
+  click(700, 0.4, 0.03, true);
+  setTimeout(() => click(1500, 0.25, 0.02, true), 28);
+}
 
-function setOn(next: boolean) {
-  on = next;
-  try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* ignore */ }
-  window.dispatchEvent(new CustomEvent('klosop:sound', { detail: { on } }));
+const INTERACTIVE = 'a, button, .key, .bay, .row, [role="button"]';
+const LABEL: Record<SoundMode, string> = { off: 'Safe: sound off', semi: 'Semi: click sounds', on: 'Auto: clicks and hover ticks' };
+
+function setMode(next: SoundMode) {
+  mode = next;
+  try { localStorage.setItem(KEY, mode); } catch { /* ignore */ }
+  window.dispatchEvent(new CustomEvent('klosop:sound', { detail: { on: mode !== 'off', mode } }));
   render();
 }
 
 function render() {
-  document.querySelectorAll<HTMLButtonElement>('[data-sound-toggle]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(on));
-    b.querySelector('.led')?.classList.toggle('on', on);
-    const t = b.querySelector('[data-sound-label]');
-    if (t) t.textContent = on ? 'Sound on' : 'Sound off';
+  document.querySelectorAll<HTMLElement>('[data-selector]').forEach((sel) => {
+    sel.dataset.mode = mode;
+    sel.querySelectorAll<HTMLButtonElement>('[data-sound-mode]').forEach((b) => {
+      b.setAttribute('aria-checked', String(b.dataset.soundMode === mode));
+      b.tabIndex = b.dataset.soundMode === mode ? 0 : -1;
+    });
+    const status = sel.querySelector('[data-selector-status]');
+    if (status) status.textContent = LABEL[mode];
   });
 }
 
@@ -76,9 +96,12 @@ export function initUiSound() {
 
   document.addEventListener('pointerdown', (e) => {
     const el = (e.target as Element | null)?.closest(INTERACTIVE);
-    if (el) { ensure(); click(el.matches('.key, button') ? 1400 : 1100, 0.35); }
+    if (!el || el.closest('[data-selector]')) return;
+    ensure();
+    if (mode !== 'off') click(el.matches('.key, button') ? 1400 : 1100, 0.35);
   });
   document.addEventListener('pointerover', (e) => {
+    if (mode !== 'on') return;
     const el = (e.target as Element | null)?.closest(INTERACTIVE);
     const from = (e.relatedTarget as Element | null)?.closest(INTERACTIVE);
     if (!el || el === from) return;
@@ -87,10 +110,35 @@ export function initUiSound() {
     lastTick = now;
     click(2600, 0.08, 0.018);
   });
+
+  // Fire selector: click a position, click the lever to cycle, or arrow keys (radio group).
   document.addEventListener('click', (e) => {
-    const b = (e.target as Element | null)?.closest('[data-sound-toggle]');
-    if (!b) return;
-    const next = !on;
-    if (next) { setOn(true); ensure(); click(1800, 0.35); } else { click(900, 0.35); setOn(false); }
+    const t = e.target as Element | null;
+    const pos = t?.closest<HTMLButtonElement>('[data-sound-mode]');
+    const lever = t?.closest('[data-selector-lever]');
+    if (!pos && !lever) return;
+    ensure();
+    const next = pos ? (pos.dataset.soundMode as SoundMode) : MODES[(MODES.indexOf(mode) + 1) % MODES.length];
+    if (next === mode) return;
+    detent();
+    setMode(next);
+  });
+  document.addEventListener('keydown', (e) => {
+    const pos = (e.target as Element | null)?.closest<HTMLButtonElement>('[data-sound-mode]');
+    if (!pos) return;
+    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    ensure();
+    const next = MODES[(MODES.indexOf(mode) + dir + MODES.length) % MODES.length];
+    detent();
+    setMode(next);
+    pos.closest('[data-selector]')?.querySelector<HTMLButtonElement>(`[data-sound-mode="${next}"]`)?.focus();
   });
 }
+
+/** Mechanism sounds for site toys (revolver etc.); silent on SAFE. */
+export const sfx = {
+  ratchet: () => { ensure(); click(1900, 0.12, 0.014); },
+  lock: () => { ensure(); click(800, 0.32, 0.03); setTimeout(() => click(1600, 0.18, 0.02), 24); },
+};

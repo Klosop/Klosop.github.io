@@ -201,7 +201,8 @@ h2.title {
 .about p { margin: 0 0 1em; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.55; max-width: 62ch; }
 
 /* ---------- work: filters ---------- */
-.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 28px; }
+.filterbar { display: flex; align-items: center; gap: clamp(16px, 3vw, 40px); margin: 0 0 32px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
 .filters .key { min-height: 40px; padding: 0 14px; font-size: 12px; }
 .filters .key .n { color: var(--muted); font-weight: 500; }
 [data-hidden] { display: none !important; }
@@ -324,6 +325,7 @@ h2.title {
   body { font-size: 16px; }
   .intro, .about { grid-template-columns: 1fr; }
   .bays { grid-template-columns: 1fr; }
+  .filterbar { flex-direction: column; align-items: flex-start; }
   .nav { display: none; }
   .row { grid-template-columns: 1fr 24px; }
   .row .thumb { display: none; }

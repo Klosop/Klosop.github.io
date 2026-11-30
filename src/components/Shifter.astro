@@ -1,0 +1,432 @@
+---
+---
+
+<nav class="shifter" aria-label="Gear shifter navigation" data-shifter data-collapsed="false" data-clutch="false">
+  <button
+    type="button"
+    class="sh-tab"
+    data-shifter-toggle
+    aria-expanded="true"
+    aria-label="Toggle gear shifter navigation"
+    title="Toggle gear shifter"
+  >
+    <span class="sh-tab-led" aria-hidden="true"></span>
+    <span class="sh-tab-label">GEAR</span>
+    <span class="sh-tab-badge" data-shifter-badge>1</span>
+  </button>
+
+  <div class="sh-body">
+    <div class="sh-top">
+      <span class="sh-readout" data-shifter-readout aria-live="polite">1 · SANDBOX</span>
+    </div>
+
+    <div class="sh-deck">
+      <button
+        type="button"
+        class="sh-clutch"
+        data-shifter-clutch
+        aria-pressed="false"
+        aria-label="Clutch pedal (hold while shifting, or hold Shift)"
+        title="Hold clutch (or Shift) for clean shifts"
+      >
+        <span class="sh-clutch-led" aria-hidden="true"></span>
+        <span class="sh-clutch-text">CLUTCH</span>
+      </button>
+
+      <div class="sh-plate" data-shifter-plate>
+        <!-- Engraved H-gate channels -->
+        <div class="sh-rail" aria-hidden="true"></div>
+        <div class="sh-leg sh-leg-12" aria-hidden="true"></div>
+        <div class="sh-leg sh-leg-34" aria-hidden="true"></div>
+        <div class="sh-leg sh-leg-r" aria-hidden="true"></div>
+
+        <!-- Short lever shaft -->
+        <div class="sh-boot" aria-hidden="true"></div>
+        <div class="sh-shaft" data-shifter-shaft aria-hidden="true"></div>
+
+        <!-- Accessible gate buttons (Tab-reachable) -->
+        <button type="button" class="sh-gate sh-g1" data-gear="1" aria-label="Gear 1, Sandbox" aria-current="location">1</button>
+        <button type="button" class="sh-gate sh-g2" data-gear="2" aria-label="Gear 2, About">2</button>
+        <button type="button" class="sh-gate sh-g3" data-gear="3" aria-label="Gear 3, Work">3</button>
+        <button type="button" class="sh-gate sh-g4" data-gear="4" aria-label="Gear 4, Contact">4</button>
+        <button type="button" class="sh-gate sh-gr" data-gear="R" aria-label="Gear R, Top">R</button>
+
+        <!-- Draggable machined ball knob -->
+        <div
+          class="sh-knob"
+          data-shifter-knob
+          tabindex="0"
+          role="slider"
+          aria-label="Gear lever knob. Drag along the H-gate or use arrow keys to shift, hold Shift for clutch."
+          aria-valuemin="1"
+          aria-valuemax="5"
+          aria-valuenow="1"
+        >
+          <span class="sh-knob-cap" aria-hidden="true"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<script>
+  import { initShifter } from '../scripts/shifter';
+
+  let cleanup: (() => void) | null = null;
+  function mount() {
+    cleanup?.();
+    const el = document.querySelector<HTMLElement>('[data-shifter]');
+    if (el) cleanup = initShifter(el);
+  }
+  mount();
+  document.addEventListener('astro:page-load', mount);
+  document.addEventListener('astro:before-swap', () => {
+    cleanup?.();
+    cleanup = null;
+  });
+</script>
+
+<style>
+  .shifter {
+    position: fixed;
+    right: 18px;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    font-family: var(--font-mono);
+    color: var(--ink);
+    user-select: none;
+  }
+
+  .sh-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    box-shadow:
+      0 6px 18px rgb(var(--shadow) / 0.14),
+      0 1px 3px rgb(var(--shadow) / 0.1);
+    transition: transform 120ms var(--ease), border-color 140ms ease;
+  }
+
+  .sh-tab:hover {
+    transform: translateY(-1px);
+    border-color: var(--ink);
+  }
+
+  .sh-tab-led {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--signal);
+  }
+
+  .sh-tab-badge {
+    font-family: var(--font-display);
+    font-size: 13px;
+    line-height: 1;
+    color: var(--signal);
+  }
+
+  .sh-body {
+    width: 174px;
+    padding: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-card);
+    box-shadow:
+      0 12px 30px rgb(var(--shadow) / 0.16),
+      0 2px 6px rgb(var(--shadow) / 0.1);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transform-origin: bottom right;
+    transition: opacity 160ms var(--ease), transform 160ms var(--ease);
+  }
+
+  .shifter[data-collapsed='true'] .sh-body {
+    display: none;
+  }
+
+  .sh-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 2px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sh-readout {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sh-deck {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  /* Clutch pedal key */
+  .sh-clutch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 34px;
+    padding: 7px 4px;
+    background: var(--panel-2);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 2px 4px rgb(var(--shadow) / 0.12);
+    transition: transform 80ms ease, border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .sh-clutch-text {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .sh-clutch-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--line-2);
+    transition: background-color 100ms ease, box-shadow 100ms ease;
+  }
+
+  .shifter[data-clutch='true'] .sh-clutch,
+  .sh-clutch:active {
+    transform: translateY(1px);
+    background: var(--bg);
+    border-color: var(--ok);
+    color: var(--ink);
+    box-shadow: inset 0 2px 4px rgb(var(--shadow) / 0.18);
+  }
+
+  .shifter[data-clutch='true'] .sh-clutch-led {
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
+  }
+
+  /* Machined H-gate plate */
+  .sh-plate {
+    position: relative;
+    flex: 1;
+    height: 104px;
+    background: var(--panel-2);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.4),
+      inset 0 -1px 2px rgb(var(--shadow) / 0.1);
+    overflow: hidden;
+  }
+
+  /* Engraved gate channels */
+  .sh-rail,
+  .sh-leg {
+    position: absolute;
+    background: color-mix(in srgb, var(--ink) 20%, var(--bg));
+    border-radius: 4px;
+    box-shadow: inset 0 1px 3px rgb(var(--shadow) / 0.35);
+    pointer-events: none;
+  }
+
+  .sh-rail {
+    left: 15%;
+    right: 15%;
+    top: 50%;
+    height: 7px;
+    transform: translateY(-50%);
+  }
+
+  .sh-leg {
+    width: 7px;
+    transform: translateX(-50%);
+  }
+
+  .sh-leg-12 {
+    left: 18%;
+    top: 17%;
+    bottom: 17%;
+  }
+
+  .sh-leg-34 {
+    left: 50%;
+    top: 17%;
+    bottom: 17%;
+  }
+
+  .sh-leg-r {
+    left: 82%;
+    top: 47%;
+    bottom: 17%;
+  }
+
+  .sh-boot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--line-2);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .sh-shaft {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
+    transform-origin: 0 50%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Gate number buttons */
+  .sh-gate {
+    position: absolute;
+    z-index: 3;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-display);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transform: translate(-50%, -50%);
+    transition: color 120ms ease, transform 100ms ease;
+  }
+
+  .sh-gate:hover {
+    color: var(--ink);
+  }
+
+  .sh-gate[aria-current='location'] {
+    color: var(--signal);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--signal) 45%, transparent);
+  }
+
+  .sh-g1 { left: 18%; top: 13%; }
+  .sh-g2 { left: 18%; top: 87%; }
+  .sh-g3 { left: 50%; top: 13%; }
+  .sh-g4 { left: 50%; top: 87%; }
+  .sh-gr { left: 82%; top: 87%; }
+
+  /* Machined dark ball knob */
+  .sh-knob {
+    position: absolute;
+    z-index: 5;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 34% 30%,
+      color-mix(in srgb, var(--panel) 32%, var(--ink)) 0%,
+      var(--ink) 58%,
+      var(--s-bg) 100%
+    );
+    border: 1px solid color-mix(in srgb, var(--ink) 80%, var(--panel));
+    box-shadow:
+      0 4px 10px rgb(var(--shadow) / 0.36),
+      0 1px 2px rgb(var(--shadow) / 0.25);
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .shifter[data-dragging='true'] .sh-knob {
+    cursor: grabbing;
+    box-shadow:
+      0 6px 14px rgb(var(--shadow) / 0.42),
+      0 0 0 2px color-mix(in srgb, var(--signal) 45%, transparent);
+  }
+
+  .sh-knob-cap {
+    position: absolute;
+    inset: 5px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--panel) 20%, transparent);
+    pointer-events: none;
+  }
+
+  /* Mobile compact dock (<= 760px): 44px minimum targets, zero overflow */
+  @media (max-width: 760px) {
+    .shifter {
+      right: 12px;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      max-width: calc(100vw - 24px);
+    }
+
+    .sh-tab {
+      min-width: 44px;
+      min-height: 44px;
+      height: 44px;
+      padding: 0 14px;
+      font-size: 12px;
+    }
+
+    .sh-body {
+      width: min(260px, calc(100vw - 24px));
+      padding: 10px;
+    }
+
+    .sh-clutch {
+      width: 44px;
+      min-height: 44px;
+    }
+
+    .sh-plate {
+      height: 136px;
+    }
+
+    .sh-gate {
+      width: 44px;
+      height: 44px;
+      font-size: 15px;
+    }
+
+    .sh-knob {
+      width: 30px;
+      height: 30px;
+    }
+  }
+</style>

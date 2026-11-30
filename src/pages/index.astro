@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
+import Revolver from '../components/Revolver.astro';
 import { profile } from '../data/profile';
 import { getProjects, statusLabel, statusLed, coverSources, categoryCounts, slugify } from '../lib';
 
@@ -13,6 +14,11 @@ const bays = projects.filter((p) => p.data.bay);
 const rest = projects.filter((p) => !p.data.bay);
 const cats = categoryCounts(projects);
 const catAttr = (c: string[]) => c.map(slugify).join(' ');
+// Six filters = six chambers: All + the five categories shared by 2+ projects.
+const filters = [
+  { id: 'all', label: 'All', count: projects.length },
+  ...cats.filter(([, n]) => n > 1).slice(0, 5).map(([c, n]) => ({ id: slugify(c), label: c, count: n })),
+];
 ---
 <Base>
   <section class="hero" aria-labelledby="hero-title">
@@ -46,11 +52,13 @@ const catAttr = (c: string[]) => c.map(slugify).join(' ');
   <section id="work">
     <div class="wrap">
       <h2 class="title">Work</h2>
-      <div class="filters" role="group" aria-label="Filter projects by category">
-        <button class="key" type="button" data-filter="all" aria-pressed="true">All <span class="n">{projects.length}</span></button>
-        {cats.filter(([, n]) => n > 1).map(([c, n]) => (
-          <button class="key" type="button" data-filter={slugify(c)} aria-pressed="false">{c} <span class="n">{n}</span></button>
-        ))}
+      <div class="filterbar">
+        <Revolver chambers={filters} />
+        <div class="filters" role="group" aria-label="Filter projects by category">
+          {filters.map((f, i) => (
+            <button class="key" type="button" data-filter={f.id} aria-pressed={i === 0 ? 'true' : 'false'}>{f.label} <span class="n">{f.count}</span></button>
+          ))}
+        </div>
       </div>
 
       <div class="bays">

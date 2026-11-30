@@ -1,0 +1,164 @@
+---
+// Six-chamber cylinder that drives the Work filter. Each chamber holds one filter (All + 5
+// categories) and shows its project count. Flick to spin (inertia + ratchet), it indexes to
+// the nearest chamber, and the chamber under the top notch is applied by pressing the
+// matching keycap filter. The keycaps stay the accessible control; this is a pointer toy.
+interface Props { chambers: { id: string; label: string; count: number }[] }
+const { chambers } = Astro.props;
+const R = 38;
+---
+<div class="revolver" data-revolver aria-hidden="true">
+  <svg viewBox="-70 -76 140 146" width="140" height="146">
+    <path class="notch" d="M -7 -74 L 7 -74 L 0 -63 Z" />
+    <g class="cyl" data-cyl>
+      <circle class="face" r="60" />
+      <circle class="rim" r="56" />
+      {chambers.map((c, i) => {
+        const a = (i * 60 - 90) * Math.PI / 180;
+        const x = Math.cos(a) * R, y = Math.sin(a) * R;
+        return (
+          <g class="chamber" data-chamber={i} transform={`translate(${x.toFixed(2)} ${y.toFixed(2)})`}>
+            <circle class="hole" r="14" />
+            <text class="count" data-upright text-anchor="middle" dominant-baseline="central">{c.count}</text>
+          </g>
+        );
+      })}
+      <circle class="arbor" r="9" />
+      <circle class="arbor-pin" r="3" />
+      {Array.from({ length: 6 }, (_, i) => {
+        const a = (i * 60 - 60) * Math.PI / 180;
+        return <rect class="flute" x="-3" y="-2" width="6" height="12" rx="3" transform={`translate(${(Math.cos(a) * 57).toFixed(2)} ${(Math.sin(a) * 57).toFixed(2)}) rotate(${i * 60 + 30})`} />;
+      })}
+    </g>
+  </svg>
+  <span class="readout meta" data-readout>All · {chambers[0]?.count}</span>
+</div>
+
+<script>
+  import { sfx } from '../scripts/ui-sound';
+
+  const root = document.querySelector<HTMLElement>('[data-revolver]');
+  const cyl = root?.querySelector<SVGGElement>('[data-cyl]');
+  const svg = root?.querySelector<SVGSVGElement>('svg');
+  const readout = root?.querySelector<HTMLElement>('[data-readout]');
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-filter]'));
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (root && cyl && svg && buttons.length) {
+    const STEP = 60;
+    let angle = 0;          // cylinder rotation in degrees
+    let vel = 0;            // deg per frame
+    let dragging = false;
+    let lastPointer = 0;
+    let raf = 0;
+    let lastIndexMark = 0;
+    const uprights = Array.from(cyl.querySelectorAll<SVGTextElement>('[data-upright]'));
+
+    const chamberAtTop = () => (((Math.round(-angle / STEP) % 6) + 6) % 6);
+    const draw = () => {
+      cyl.setAttribute('transform', `rotate(${angle})`);
+      uprights.forEach((t) => t.setAttribute('transform', `rotate(${-angle})`));
+      cyl.querySelectorAll('.chamber').forEach((c, i) => c.classList.toggle('live', i === chamberAtTop()));
+      const mark = Math.round(angle / STEP);
+      if (mark !== lastIndexMark) { lastIndexMark = mark; sfx.ratchet(); }
+    };
+    const apply = () => {
+      const i = chamberAtTop();
+      const b = buttons[i];
+      if (b && b.getAttribute('aria-pressed') !== 'true') b.click();
+      const label = b?.textContent?.replace(/\s+\d+\s*$/, '').trim() ?? '';
+      const n = b?.querySelector('.n')?.textContent ?? '';
+      if (readout) readout.textContent = `${label} · ${n}`;
+      sfx.lock();
+    };
+    const settle = () => {
+      cancelAnimationFrame(raf);
+      const target = Math.round(angle / STEP) * STEP;
+      if (reduce) { angle = target; draw(); apply(); return; }
+      const spring = () => {
+        angle += (target - angle) * 0.25;
+        if (Math.abs(target - angle) < 0.3) { angle = target; draw(); apply(); return; }
+        draw(); raf = requestAnimationFrame(spring);
+      };
+      raf = requestAnimationFrame(spring);
+    };
+    const coast = () => {
+      vel *= 0.94;
+      angle += vel;
+      draw();
+      if (Math.abs(vel) > 0.6) raf = requestAnimationFrame(coast); else settle();
+    };
+    const pointerAngle = (e: PointerEvent) => {
+      const r = svg.getBoundingClientRect();
+      return Math.atan2(e.clientY - (r.top + r.height / 2 + 3), e.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+    };
+
+    let travel = 0;
+    let tapChamber: number | null = null;
+    svg.addEventListener('pointerdown', (e) => {
+      dragging = true; cancelAnimationFrame(raf); vel = 0; travel = 0;
+      const ch = (e.target as Element).closest<SVGGElement>('[data-chamber]');
+      tapChamber = ch ? Number(ch.dataset.chamber) : null;
+      lastPointer = pointerAngle(e);
+      svg.setPointerCapture(e.pointerId);
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const a = pointerAngle(e);
+      let d = a - lastPointer;
+      if (d > 180) d -= 360; if (d < -180) d += 360;
+      lastPointer = a;
+      angle += d; vel = d; travel += Math.abs(d);
+      draw();
+    });
+    const release = () => {
+      if (!dragging) return;
+      dragging = false;
+      // A tap (barely moved) on a chamber turns that chamber to the top.
+      if (travel < 4 && tapChamber !== null) {
+        angle = Math.round(angle / STEP) * STEP;
+        let steps = (tapChamber - chamberAtTop() + 6) % 6; if (steps > 3) steps -= 6;
+        angle -= steps * STEP;
+        settle();
+        return;
+      }
+      if (!reduce && Math.abs(vel) > 1.5) raf = requestAnimationFrame(coast); else settle();
+    };
+    svg.addEventListener('pointerup', release);
+    svg.addEventListener('pointercancel', release);
+    // Keycap filters turn the cylinder too.
+    buttons.forEach((b, i) => b.addEventListener('click', () => {
+      if (chamberAtTop() === i) return;
+      let steps = (i - chamberAtTop() + 6) % 6; if (steps > 3) steps -= 6;
+      const target = angle - steps * STEP;
+      if (reduce) { angle = target; draw(); }
+      else {
+        cancelAnimationFrame(raf);
+        const turn = () => { angle += (target - angle) * 0.22; draw(); if (Math.abs(target - angle) > 0.3) raf = requestAnimationFrame(turn); else { angle = target; draw(); } };
+        raf = requestAnimationFrame(turn);
+      }
+      const label = b.textContent?.replace(/\s+\d+\s*$/, '').trim() ?? '';
+      if (readout) readout.textContent = `${label} · ${b.querySelector('.n')?.textContent ?? ''}`;
+    }));
+    draw();
+  }
+</script>
+
+<style>
+  .revolver { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; user-select: none; }
+  svg { display: block; cursor: grab; touch-action: none; overflow: visible; }
+  svg:active { cursor: grabbing; }
+  .notch { fill: var(--signal); }
+  .face { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.5; }
+  .rim { fill: none; stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+  .flute { fill: var(--panel-2); stroke: var(--line); stroke-width: 1; }
+  .hole { fill: var(--s-bg); stroke: var(--line-2); stroke-width: 1.5; transition: stroke .2s; }
+  .chamber { cursor: pointer; }
+  .chamber:hover .hole { stroke: var(--muted); }
+  .chamber.live .hole { stroke: var(--signal); stroke-width: 2.5; }
+  .count { fill: var(--s-ink); font: 700 11px var(--font-mono); pointer-events: none; }
+  .chamber.live .count { fill: var(--s-signal); }
+  .arbor { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 1.5; }
+  .arbor-pin { fill: var(--ink); }
+  .readout { min-height: 16px; }
+</style>

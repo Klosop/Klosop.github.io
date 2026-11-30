@@ -1,5 +1,7 @@
 ---
 import '../styles/global.css';
+import Shifter from '../components/Shifter.astro';
+import FireSelector from '../components/FireSelector.astro';
 import { profile } from '../data/profile';
 interface Props { title?: string; description?: string; image?: string }
 const { title, description = profile.tagline, image = '/share.png' } = Astro.props;
@@ -42,13 +44,12 @@ const fonts = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..1
             <a href="/#work">Work</a>
             <a href="/#contact">Contact</a>
           </nav>
-          <button class="key small" type="button" data-sound-toggle aria-pressed="true" aria-label="Interface sounds">
-            <span class="led" aria-hidden="true"></span><span data-sound-label>Sound on</span>
-          </button>
+          <FireSelector />
         </div>
       </div>
     </header>
     <main id="main"><slot /></main>
+    <Shifter />
     <footer class="foot">
       <div class="wrap">
         <span class="meta">© {new Date().getFullYear()} {profile.name}</span>

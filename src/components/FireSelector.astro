@@ -1,0 +1,59 @@
+---
+// Header sound control styled as a fire selector: SAFE (silent) · SEMI (clicks) · AUTO (clicks + hover ticks).
+// Behaviour lives in src/scripts/ui-sound.ts; this is markup + styles only.
+---
+<div class="selector" data-selector data-mode="on" role="radiogroup" aria-label="Interface sound">
+  <button type="button" class="pos safe" role="radio" data-sound-mode="off" aria-checked="false" tabindex="-1">Safe</button>
+  <button type="button" class="pos semi" role="radio" data-sound-mode="semi" aria-checked="false" tabindex="-1">Semi</button>
+  <button type="button" class="pos auto" role="radio" data-sound-mode="on" aria-checked="true" tabindex="0">Auto</button>
+  <span class="dial" aria-hidden="true">
+    <span class="lever" data-selector-lever></span>
+    <span class="pivot"></span>
+  </span>
+  <span class="vh" data-selector-status aria-live="polite">Auto: clicks and hover ticks</span>
+</div>
+
+<style>
+  .selector {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    width: 168px;
+    height: 48px;
+    border: 1px solid var(--line-2);
+    border-radius: 24px 24px 10px 10px;
+    background: var(--panel-2);
+    box-shadow: inset 0 1px 3px rgb(var(--shadow) / .18);
+  }
+  .pos {
+    position: relative; z-index: 1;
+    display: flex; justify-content: center;
+    min-height: 44px; padding: 0;
+    font: 600 10.5px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); background: none; border: 0; cursor: pointer;
+    transition: color .2s;
+  }
+  .pos.safe { align-items: flex-end; padding-bottom: 7px; }
+  .pos.semi { align-items: flex-start; padding-top: 6px; }
+  .pos.auto { align-items: flex-end; padding-bottom: 7px; }
+  .pos:hover { color: var(--ink); }
+  .pos[aria-checked="true"] { color: var(--signal); }
+  .pos:focus-visible { outline: 2px solid var(--second); outline-offset: -2px; border-radius: 8px; }
+
+  /* pivot at the bottom centre; the lever swings -70° / 0° / +70° */
+  .dial { position: absolute; left: 50%; bottom: 4px; width: 0; height: 0; pointer-events: none; }
+  .lever {
+    position: absolute; left: -2.5px; bottom: 0;
+    width: 5px; height: 19px; border-radius: 3px;
+    background: linear-gradient(90deg, var(--ink), #3a362f 60%, var(--ink));
+    transform-origin: 50% 100%;
+    transform: rotate(70deg);
+    transition: transform .22s cubic-bezier(.3, 1.6, .5, 1);
+  }
+  .lever::after { content: ""; position: absolute; top: -2px; left: 50%; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: var(--signal); }
+  .pivot { position: absolute; left: -7px; bottom: -7px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #6a6458, var(--ink)); box-shadow: 0 1px 2px rgb(var(--shadow) / .4); }
+  .selector[data-mode="off"] .lever { transform: rotate(-70deg); }
+  .selector[data-mode="semi"] .lever { transform: rotate(0deg); }
+  .selector[data-mode="on"] .lever { transform: rotate(70deg); }
+  @media (prefers-reduced-motion: reduce) { .lever { transition: none; } }
+</style>
