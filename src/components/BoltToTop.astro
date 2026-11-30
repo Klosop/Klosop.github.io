@@ -133,119 +133,158 @@
 
 <script>
   import { mechAudio } from '../scripts/mech-audio';
+  import { Spring, loop, unitsPerPx, prefersReducedMotion } from '../scripts/spring';
 
-  const STEP_META = [
-    { next: 'Lift bolt handle (up)', live: 'Ready: lift bolt' },
-    { next: 'Pull bolt back (left)', live: 'Step 1/4: Bolt lifted — pull back' },
-    { next: 'Push bolt forward (right)', live: 'Step 2/4: Bolt pulled — push forward' },
-    { next: 'Lock bolt down', live: 'Step 3/4: Bolt forward — lock down' },
+  // A bolt has two coupled degrees of freedom, like the real thing:
+  //  - handle angle a: 0 (locked down) … LIFT (up). Only turns while the bolt is fully forward.
+  //  - bolt travel x: 0 (forward) … -TRAVEL (back). Only slides while the handle is fully up.
+  // Dragging the handle drives whichever axis is free; springs, friction and hard stops do
+  // the rest. Locking it down after a full pull-and-push cycle scrolls back to the top.
+  const LIFT = 62;
+  const TRAVEL = 58;
+  const PIVOT = { x: 185, y: 39 };
+
+  const LIVE = [
+    'Ready: lift the bolt handle',
+    'Handle up: pull the bolt back',
+    'Bolt back: push it forward',
+    'Bolt forward: lock the handle down',
   ];
 
   function initBolt(root: HTMLElement) {
     if (root.dataset.boltBound === '1') return;
     root.dataset.boltBound = '1';
 
-    const handle = root.querySelector<HTMLButtonElement>('[data-bolt-handle]');
+    const handleBtn = root.querySelector<HTMLButtonElement>('[data-bolt-handle]');
     const live = root.querySelector<HTMLElement>('[data-bolt-live]');
-    if (!handle) return;
+    const svg = root.querySelector<SVGSVGElement>('svg');
+    const carrier = root.querySelector<SVGGElement>('[data-bolt-carrier]');
+    const handleVis = root.querySelector<SVGGElement>('.bt-handle-vis');
+    if (!handleBtn || !svg || !carrier || !handleVis) return;
 
-    let step = 0; // 0 = locked, 1 = lifted, 2 = pulled, 3 = pushed
-    const reducedMotion = () =>
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const angle = new Spring(0, 520, 20);   // degrees
+    const travel = new Spring(0, 0, 9);     // units; k = 0 → it coasts with friction, no spring home
+    let cycled = false;                     // went fully back since the last lock
+    let drag: { x: number; y: number; a: number; t: number } | null = null;
+    let lastStep = -1;
 
-    const syncUi = (customMsg?: string) => {
-      root.dataset.step = String(step);
-      const meta = STEP_META[step] ?? STEP_META[0];
-      handle.setAttribute(
-        'aria-label',
-        `Bolt action back to top. Step ${step + 1} of 4: ${meta.next}.`
-      );
-      if (live) live.textContent = customMsg ?? meta.live;
+    const isUp = () => angle.x > LIFT - 2;
+    const isForward = () => travel.x > -1.5;
+    const step = () => (!isUp() ? 0 : isForward() ? (cycled ? 3 : 1) : 2);
+
+    const say = (msg?: string) => {
+      const s = step();
+      root.dataset.step = String(s);
+      handleBtn.setAttribute('aria-label', `Bolt action back to top. ${LIVE[s]}.`);
+      if (live && (msg || s !== lastStep)) live.textContent = msg ?? LIVE[s];
+      lastStep = s;
     };
 
-    const advanceStep = () => {
-      mechAudio.unlock();
-      if (step === 0) {
-        step = 1;
-        mechAudio.playBoltLift();
-        syncUi();
-      } else if (step === 1) {
-        step = 2;
-        mechAudio.playBoltPull();
-        syncUi();
-      } else if (step === 2) {
-        step = 3;
-        mechAudio.playBoltPush();
-        syncUi();
-      } else if (step === 3) {
-        step = 0;
-        mechAudio.playBoltLock();
-        syncUi('Bolt locked — returning to top');
-        window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
-        window.setTimeout(() => {
-          if (step === 0) syncUi();
-        }, 700);
+    const render = () => {
+      carrier.setAttribute('transform', `translate(${travel.x.toFixed(2)} 0)`);
+      handleVis.setAttribute('transform', `rotate(${(-angle.x).toFixed(2)} ${PIVOT.x} ${PIVOT.y})`);
+    };
+
+    const toTop = () => {
+      cycled = false;
+      say('Locked: back to the top');
+      window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      window.setTimeout(() => say(), 900);
+    };
+
+    // hard stops with a little rebound, and the sound of each detent
+    const stops = () => {
+      if (angle.x > LIFT) { if (angle.v > 40) mechAudio.playBoltLift(); angle.x = LIFT; angle.v = -angle.v * 0.15; }
+      if (angle.x < 0) {
+        const hard = angle.v < -40;
+        angle.x = 0; angle.v = -angle.v * 0.1;
+        if (hard) { mechAudio.playBoltLock(); if (cycled) toTop(); }
       }
+      if (travel.x < -TRAVEL) { if (travel.v < -30) mechAudio.playBoltPull(); travel.x = -TRAVEL; travel.v = -travel.v * 0.2; cycled = true; }
+      if (travel.x > 0) { if (travel.v > 30) mechAudio.playBoltPush(); travel.x = 0; travel.v = -travel.v * 0.15; }
     };
 
-    // Directional pointer drag per step (or click / Enter / Space to advance)
-    let dragging = false;
-    let startX = 0;
-    let startY = 0;
-    let moved = false;
+    const physics = loop((dt) => {
+      if (!drag) {
+        // a handle short of the detent drops back down under its own weight
+        if (isForward()) angle.target = angle.x > LIFT * 0.75 ? LIFT : 0;
+        angle.step(dt);
+        travel.step(dt);                    // friction-only: it coasts and stops
+      }
+      stops();
+      render();
+      say();
+      return Boolean(drag) || !angle.resting || Math.abs(travel.v) > 0.5;
+    });
 
-    handle.addEventListener('pointerdown', (e) => {
+    // ---- pointer: one drag drives whichever axis is free ----
+    handleBtn.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       mechAudio.unlock();
-      dragging = true;
-      startX = e.clientX;
-      startY = e.clientY;
-      moved = false;
-      try { handle.setPointerCapture(e.pointerId); } catch {}
+      drag = { x: e.clientX, y: e.clientY, a: angle.x, t: travel.x };
+      handleBtn.setPointerCapture(e.pointerId);
+      physics.start();
     });
-
-    handle.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      if (Math.hypot(dx, dy) > 8) moved = true;
-
-      const TH = 22;
-      if (step === 0 && dy <= -TH) {
-        dragging = false;
-        advanceStep();
-      } else if (step === 1 && dx <= -TH) {
-        dragging = false;
-        advanceStep();
-      } else if (step === 2 && dx >= TH) {
-        dragging = false;
-        advanceStep();
-      } else if (step === 3 && dy >= TH) {
-        dragging = false;
-        advanceStep();
+    handleBtn.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const u = unitsPerPx(svg);
+      const dx = (e.clientX - drag.x) * u, dy = (e.clientY - drag.y) * u;
+      // lifting: upward drag turns the handle (about 1.6° per unit); only while forward
+      if (isForward() || !isUp()) {
+        const prev = angle.x;
+        angle.x = Math.max(0, Math.min(LIFT, drag.a - dy * 1.6));
+        angle.v = (angle.x - prev) * 60;
+        if (prev < LIFT - 2 && angle.x >= LIFT - 2) mechAudio.playBoltLift();
+        if (prev > 0.5 && angle.x <= 0.5) {               // pressed home into the lock notch by hand
+          mechAudio.playBoltLock();
+          if (cycled) toTop();
+        }
+        if (!isUp()) { drag.x = e.clientX; drag.t = travel.x; }   // can't slide until fully up
       }
+      // sliding: horizontal drag moves the bolt, only while the handle is up
+      if (isUp()) {
+        const prev = travel.x;
+        travel.x = Math.max(-TRAVEL, Math.min(0, drag.t + dx));
+        travel.v = (travel.x - prev) * 60;
+        if (travel.x <= -TRAVEL + 0.5 && prev > -TRAVEL + 0.5) { mechAudio.playBoltPull(); cycled = true; }
+        if (travel.x >= -0.5 && prev < -0.5) mechAudio.playBoltPush();
+        if (!isForward()) { drag.y = e.clientY; drag.a = angle.x; }  // the handle stays up while back
+      }
+      stops(); render(); say();
     });
-
-    const endDrag = (e: PointerEvent) => {
-      if (!dragging) return;
-      dragging = false;
-      try {
-        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
-      } catch {}
+    const end = (e: PointerEvent) => {
+      if (!drag) return;
+      const tap = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4 && Math.abs(angle.x - drag.a) < 1 && Math.abs(travel.x - drag.t) < 1;
+      drag = null;
+      try { handleBtn.releasePointerCapture(e.pointerId); } catch {}
+      if (tap) advance();
+      physics.start();
     };
-    handle.addEventListener('pointerup', endDrag);
-    handle.addEventListener('pointercancel', endDrag);
+    handleBtn.addEventListener('pointerup', end);
+    handleBtn.addEventListener('pointercancel', end);
 
-    handle.addEventListener('click', () => {
-      if (moved) {
-        moved = false;
-        return;
+    // ---- keyboard / tap: advance one step, animated through the same physics ----
+    const advance = () => {
+      mechAudio.unlock();
+      const s = step();
+      if (prefersReducedMotion()) {
+        if (s === 0) { angle.snap(LIFT); mechAudio.playBoltLift(); }
+        else if (s === 1) { travel.snap(-TRAVEL); cycled = true; mechAudio.playBoltPull(); }
+        else if (s === 2) { travel.snap(0); mechAudio.playBoltPush(); }
+        else { angle.snap(0); mechAudio.playBoltLock(); toTop(); }
+        render(); say(); return;
       }
-      advanceStep();
+      if (s === 0) { angle.target = LIFT; angle.v = 260; }
+      else if (s === 1) { travel.v = -340; }                // a firm pull: it coasts into the rear stop
+      else if (s === 2) { travel.v = 340; }                 // and slams forward
+      else { angle.target = 0; angle.v = -320; }            // and drops into the lock notch
+      physics.start();
+    };
+    handleBtn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); advance(); }
     });
 
-    syncUi();
+    render(); say();
   }
 
   function mountAll() {
@@ -353,25 +392,9 @@
     height: auto;
   }
 
-  .bt-carrier {
-    transition: transform 170ms var(--ease);
-  }
 
-  .bt-box[data-step='2'] .bt-carrier {
-    transform: translateX(-58px);
-  }
 
-  .bt-handle-vis {
-    transform-origin: 185px 39px;
-    transform: rotate(0deg);
-    transition: transform 150ms var(--ease);
-  }
 
-  .bt-box[data-step='1'] .bt-handle-vis,
-  .bt-box[data-step='2'] .bt-handle-vis,
-  .bt-box[data-step='3'] .bt-handle-vis {
-    transform: rotate(-62deg);
-  }
 
   .bt-cue {
     opacity: 0;
@@ -411,10 +434,4 @@
     white-space: nowrap;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .bt-carrier,
-    .bt-handle-vis {
-      transition: none !important;
-    }
-  }
 </style>
