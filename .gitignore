@@ -4,3 +4,5 @@ dist/
 .env
 projects-inbox/**/node_modules/
 projects-inbox/
+.impeccable/
+.taste-skill/

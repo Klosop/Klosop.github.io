@@ -5,6 +5,8 @@ status: prototype
 cover: /projects/pilot-sim.jpg
 year: 2026
 tags: [JavaScript, Physics, Web Audio]
+category: [Simulation, Game, Flight]
+bay: true
 role: Solo
 repo: https://github.com/Klosop/pilot-sim
 demo: https://klosop.github.io/pilot-sim/

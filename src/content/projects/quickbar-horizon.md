@@ -5,6 +5,7 @@ status: in-progress
 cover: /projects/quickbar-horizon.jpg
 year: 2026
 tags: [Tauri, Rust, React, TypeScript, Design tokens]
+category: [Tool, Handheld, Desktop app]
 role: Solo
 repo: https://github.com/Klosop/quickbar-horizon
 demo: https://klosop.github.io/quickbar-horizon/

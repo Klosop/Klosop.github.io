@@ -5,6 +5,8 @@ status: prototype
 cover: /projects/clutch-duck-and-buckshot.jpg
 year: 2026
 tags: [Three.js, JavaScript, Vite]
+category: [Game, Simulation, Vehicles]
+bay: true
 role: Solo
 repo: https://github.com/Klosop/clutch-duck-and-buckshot
 demo: https://klosop.github.io/clutch-duck-and-buckshot/

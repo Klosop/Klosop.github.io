@@ -2,43 +2,67 @@
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
-import { getProjects, statusLabel, statusLed, catalogNo } from '../../lib';
+import { getProjects, statusLabel, statusLed, coverSources } from '../../lib';
 
 export async function getStaticPaths() {
   const projects = await getProjects();
-  return projects.map((p, i) => ({ params: { slug: p.id }, props: { project: p, no: catalogNo(i) } }));
+  return projects.map((p, i) => ({
+    params: { slug: p.id },
+    props: {
+      project: p,
+      prev: i > 0 ? { id: projects[i - 1].id, title: projects[i - 1].data.title } : null,
+      next: i < projects.length - 1 ? { id: projects[i + 1].id, title: projects[i + 1].data.title } : null,
+    },
+  }));
 }
-const { project, no } = Astro.props;
+const { project, prev, next } = Astro.props;
 const { Content } = await render(project);
 const d = project.data;
+const src = coverSources(d.cover);
 ---
 <Base title={d.title} description={d.summary} image={d.cover}>
-  <section data-enter>
-    <div class="wrap">
-      <a class="key back" href="/#work"><Icon name="arrow" />All work</a>
+  <section>
+    <div class="wrap" data-enter>
+      <a class="key small back" href="/#work"><Icon name="arrow" />All work</a>
       <div class="sheet">
         <div>
-          <span class="label"><b>{no}</b> / spec sheet</span>
           <h1>{d.title}</h1>
           <p class="lede">{d.summary}</p>
+          <ul class="cats" aria-label="Categories">{d.category.map((c) => <li>{c}</li>)}</ul>
         </div>
         <aside class="specs" aria-label="Project details">
           <dl>
-            <div class="row"><dt>Status</dt><dd><span class="cart-status"><span class={`led ${statusLed[d.status]}`} aria-hidden="true"></span>{statusLabel[d.status]}</span></dd></div>
-            <div class="row"><dt>Year</dt><dd>{d.year}</dd></div>
-            {d.role && <div class="row"><dt>Role</dt><dd>{d.role}</dd></div>}
-            <div class="row"><dt>Parts</dt><dd>{d.tags.join(' · ')}</dd></div>
+            <div class="r"><dt>Status</dt><dd><span class="status"><span class={`led ${statusLed[d.status]}`} aria-hidden="true"></span>{statusLabel[d.status]}</span></dd></div>
+            <div class="r"><dt>Year</dt><dd>{d.year}</dd></div>
+            {d.role && <div class="r"><dt>Role</dt><dd>{d.role}</dd></div>}
+            <div class="r"><dt>Stack</dt><dd>{d.tags.join(' · ')}</dd></div>
           </dl>
           {(d.demo || d.repo) && (
             <div class="links">
-              {d.demo && <a class="key signal" href={d.demo}>Open demo<Icon name="external" /></a>}
+              {d.demo && <a class="key primary" href={d.demo}>Open demo<Icon name="external" /></a>}
               {d.repo && <a class="key" href={d.repo}><Icon name="github" />Source</a>}
             </div>
           )}
         </aside>
       </div>
-      {d.cover && <div class="shot"><img src={d.cover} alt={`${d.title} screenshot`} width="1280" height="720" /></div>}
+    </div>
+    <div class="wrap">
+      {src && (
+        <div class="figure">
+          <div class="bezel">
+            <span class="screws" aria-hidden="true"></span>
+            <picture>
+              <source type="image/webp" srcset={`${src.small} 720w, ${src.large} 1280w`} sizes="(max-width: 1280px) 94vw, 1180px" />
+              <img src={src.fallback} alt={`${d.title} screenshot`} width="1280" height="720" />
+            </picture>
+          </div>
+        </div>
+      )}
       <article class="prose"><Content /></article>
+      <nav class="pager" aria-label="More projects">
+        {prev && <a class="prev" href={`/projects/${prev.id}/`}><span class="meta">Previous</span><strong>{prev.title}</strong></a>}
+        {next && <a class="next" href={`/projects/${next.id}/`}><span class="meta">Next</span><strong>{next.title}</strong></a>}
+      </nav>
     </div>
   </section>
 </Base>

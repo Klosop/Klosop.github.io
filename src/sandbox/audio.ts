@@ -219,18 +219,20 @@ export class SandboxAudio {
     if (now - this.lastDraw < 70) return;
     this.lastDraw = now;
 
-    if (toolId === 'sand' || toolId === 'seed') {
-      this.playNoise(0.04, 'bandpass', 1800 + Math.random() * 400, 1200, 0.11, 1.5);
-    } else if (toolId === 'water') {
-      this.playTone('sine', 420 + Math.random() * 220, 640 + Math.random() * 160, 0.045, 0.10);
+    if (toolId === 'sand' || toolId === 'seed' || toolId === 'grounds') {
+      const f = toolId === 'grounds' ? 1400 : 1800;
+      this.playNoise(0.04, 'bandpass', f + Math.random() * 400, f * 0.65, 0.11, 1.5);
+    } else if (toolId === 'water' || toolId === 'hot_water' || toolId === 'milk') {
+      const base = toolId === 'milk' ? 320 : toolId === 'hot_water' ? 520 : 420;
+      this.playTone('sine', base + Math.random() * 200, base + 220 + Math.random() * 140, 0.045, 0.10);
     } else if (toolId === 'fire') {
       this.playNoise(0.06, 'lowpass', 720, 260, 0.14, 1.1);
     } else if (toolId === 'lightning') {
       this.playZap();
     } else if (toolId === 'ice') {
       this.playTone('triangle', 1400 + Math.random() * 400, 960, 0.035, 0.10);
-    } else if (toolId === 'wood' || toolId === 'metal') {
-      const f = toolId === 'metal' ? 640 : 240;
+    } else if (toolId === 'wood' || toolId === 'metal' || toolId === 'filter') {
+      const f = toolId === 'metal' ? 640 : toolId === 'filter' ? 920 : 240;
       this.playTone('triangle', f + Math.random() * 40, f * 0.7, 0.03, 0.11);
     } else if (toolId === 'eraser') {
       this.playNoise(0.035, 'lowpass', 420, 160, 0.09, 1.0);

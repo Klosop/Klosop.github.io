@@ -6,16 +6,25 @@ const { title, description = profile.tagline, image = '/share.png' } = Astro.pro
 const pageTitle = title ? `${title} · ${profile.name}` : `${profile.name} — ${profile.role}`;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL(image, Astro.site);
+const fonts = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=JetBrains+Mono:wght@400;500;600;700&display=swap';
+const themes = [
+  { id: 'manual', name: 'Manual', swatch: 'linear-gradient(135deg,#e9e4d8 50%,#d23a1e 50%)' },
+  { id: 'cockpit', name: 'Cockpit', swatch: 'linear-gradient(135deg,#0b0f12 50%,#ffb000 50%)' },
+  { id: 'brass', name: 'Brass', swatch: 'linear-gradient(135deg,#120e0b 50%,#e3a13a 50%)' },
+];
 ---
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="manual">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline>
+      try { var t = localStorage.getItem('klosop_theme'); if (t === 'manual' || t === 'cockpit' || t === 'brass') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
-    <meta name="theme-color" content="#0e0d0c" />
+    <meta name="theme-color" content="#e9e4d8" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
@@ -23,37 +32,48 @@ const ogImage = new URL(image, Astro.site);
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/klosop-cell-solid.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/klosop-cell-grid.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href={fonts} media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href={fonts} /></noscript>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="strip">
       <div class="wrap">
-        <a class="brand" href="/" aria-label={`${profile.name}, home`}>
-          <span class="word">{profile.name.toUpperCase()}</span>
-          <span class="rev">REV {new Date().getFullYear()}.{String(new Date().getMonth() + 1).padStart(2, '0')}</span>
-        </a>
-        <nav class="nav" aria-label="Main">
-          <a href="/#about"><span class="n">01</span>About</a>
-          <a href="/#work" class="keep"><span class="n">02</span>Work</a>
-          <a href="/#contact"><span class="n">03</span>Contact</a>
-          <button class="key" type="button" data-sound-toggle aria-pressed="true" aria-label="Interface sounds">
-            <span class="led on" aria-hidden="true"></span><span data-sound-label>SND ON</span>
+        <a class="brand" href="/" aria-label={`${profile.name}, home`}>{profile.name.toUpperCase()}</a>
+        <div class="controls">
+          <nav class="nav" aria-label="Main">
+            <a href="/#about">About</a>
+            <a href="/#work">Work</a>
+            <a href="/#contact">Contact</a>
+          </nav>
+          <div class="themes" role="group" aria-label="Colour theme">
+            {themes.map((t) => (
+              <button type="button" data-theme-set={t.id} aria-pressed={t.id === 'manual' ? 'true' : 'false'} title={`${t.name} theme`}>
+                <span class="swatch" style={`background:${t.swatch}`} aria-hidden="true"></span><span class="tname">{t.name}</span>
+              </button>
+            ))}
+          </div>
+          <button class="key small" type="button" data-sound-toggle aria-pressed="true" aria-label="Interface sounds">
+            <span class="led" aria-hidden="true"></span><span data-sound-label>Sound on</span>
           </button>
-        </nav>
+        </div>
       </div>
     </header>
     <main id="main"><slot /></main>
     <footer class="foot">
       <div class="wrap">
-        <span class="label">© {new Date().getFullYear()} {profile.name} · built on GitHub Pages</span>
-        <span class="label">Every demo runs in your browser</span>
+        <span class="meta">© {new Date().getFullYear()} {profile.name}</span>
+        <span class="meta">Static site · every demo runs in your browser</span>
       </div>
     </footer>
     <script>
       import { initUiSound } from '../scripts/ui-sound';
+      import { initTheme } from '../scripts/theme';
+      initTheme();
       initUiSound();
     </script>
   </body>

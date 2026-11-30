@@ -1,53 +1,13 @@
 import { MAT } from './materials';
+import { GLYPHS } from '../type/klosop-cell/glyphs';
 
-// Chunky 7-row industrial pixel font for "KLOSOP".
-// Each glyph is 6 columns wide × 7 rows tall.
-const GLYPHS: Record<string, readonly string[]> = {
-  K: [
-    '##..##',
-    '##.##.',
-    '####..',
-    '###...',
-    '####..',
-    '##.##.',
-    '##..##',
-  ],
-  L: [
-    '##....',
-    '##....',
-    '##....',
-    '##....',
-    '##....',
-    '##....',
-    '######',
-  ],
-  O: [
-    '.####.',
-    '##..##',
-    '##..##',
-    '##..##',
-    '##..##',
-    '##..##',
-    '.####.',
-  ],
-  S: [
-    '.#####',
-    '##....',
-    '##....',
-    '.####.',
-    '....##',
-    '....##',
-    '#####.',
-  ],
-  P: [
-    '#####.',
-    '##..##',
-    '##..##',
-    '#####.',
-    '##....',
-    '##....',
-    '##....',
-  ],
+// Shared K L O S P bitmaps from the Klosop Cell typeface (6×7 cells each).
+const LOGO_GLYPHS: Record<string, readonly string[]> = {
+  K: GLYPHS.K.rows,
+  L: GLYPHS.L.rows,
+  O: GLYPHS.O.rows,
+  S: GLYPHS.S.rows,
+  P: GLYPHS.P.rows,
 };
 
 export interface LogoLayout {
@@ -72,11 +32,11 @@ export function buildLogoLayout(width: number, height: number): LogoLayout {
   const logoW = totalCols * scale;
   const logoH = glyphH * scale;
   const x0 = Math.floor((width - logoW) / 2);
-  const y0 = Math.floor(height * 0.34 - logoH / 2);
+  const y0 = Math.floor(height * 0.52 - logoH / 2);
 
   // Stamp letters in WOOD
   for (let li = 0; li < word.length; li++) {
-    const glyph = GLYPHS[word[li]];
+    const glyph = LOGO_GLYPHS[word[li]];
     if (!glyph) continue;
     const gx0 = x0 + li * (glyphW + gap) * scale;
     for (let r = 0; r < glyphH; r++) {
@@ -114,7 +74,7 @@ export function buildLogoLayout(width: number, height: number): LogoLayout {
   // Small metal posts connecting the bar up into the base of each letter (1px bridge)
   for (let li = 0; li < word.length; li++) {
     const gx0 = x0 + li * (glyphW + gap) * scale;
-    const glyph = GLYPHS[word[li]];
+    const glyph = LOGO_GLYPHS[word[li]];
     if (!glyph) continue;
     const bottomRow = glyph[glyphH - 1];
     for (let c = 0; c < glyphW; c++) {

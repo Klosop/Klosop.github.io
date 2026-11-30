@@ -1,76 +1,85 @@
 ---
-import { TOOLS } from '../sandbox/materials';
+import { BRUSH_SIZES, TOOLS } from '../sandbox/materials';
 
 interface Props {
   initialTool?: string;
 }
 
 const { initialTool = 'fire' } = Astro.props;
+const coreTools = TOOLS.filter((t) => t.group === 'core');
+const brewTools = TOOLS.filter((t) => t.group === 'brew');
+const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
 ---
 
-<div class="sb-root" data-sandbox-root data-initial-tool={initialTool}>
-  <div class="sb-header" aria-hidden="true">
+<section class="sb-root" data-sandbox-root data-initial-tool={initialTool}>
+  <a class="sb-skip" href="#about">Skip the sandbox</a>
+
+  <div class="sb-header">
     <div class="sb-status">
-      <span class="sb-led"></span>
-      <span class="sb-title">CHAMBER 01 // ELEMENT SANDBOX</span>
+      <span class="sb-led" aria-hidden="true"></span>
+      <span class="sb-readout" data-tool-readout aria-live="polite">{initialDef.hint}</span>
     </div>
-    <div class="sb-hints">
-      <span>DRAG TO DRAW</span>
+    <div class="sb-hints" aria-hidden="true">
+      <span>DRAG DRAW</span>
       <span class="sb-sep">/</span>
       <span>R-CLICK ERASE</span>
       <span class="sb-sep">/</span>
-      <span>KEYS 1–9</span>
+      <span>SHIFT+WHEEL BRUSH</span>
     </div>
+    <div class="sb-mobile-hint" aria-hidden="true">Drag to draw · tap a tool</div>
   </div>
 
-  <div class="sb-stage">
+  <div class="sb-stage" data-sandbox-stage>
     <canvas
       class="sb-canvas"
       data-sandbox-canvas
+      tabindex="0"
       role="img"
-      aria-label="Interactive falling-sand physics sandbox spelling KLOSOP in wood and conductive metal that visitors can burn, melt, electrify, and watch regrow"
+      aria-label="Interactive falling-sand physics sandbox spelling KLOSOP in wood and conductive metal. Focus the canvas and use arrow keys to move the drawing crosshair, Shift plus arrows to move faster, and Space or Enter to paint with the active tool."
     ></canvas>
+    <div
+      class="sb-brush-ring"
+      data-brush-ring
+      aria-hidden="true"
+      style={`--ring-color: ${initialDef.swatch};`}
+    ></div>
+    <div
+      class="sb-kb-cursor"
+      data-kb-cursor
+      aria-hidden="true"
+      style={`--ring-color: ${initialDef.swatch};`}
+    ></div>
+    <noscript>
+      <div class="sb-noscript" role="img" aria-label="KLOSOP">
+        <span class="sb-noscript-word">KLOSOP</span>
+        <span class="sb-noscript-bar" aria-hidden="true"></span>
+      </div>
+    </noscript>
   </div>
 
   <div class="sb-deck" role="toolbar" aria-label="Sandbox element tools">
-    <div class="sb-keys">
-      {TOOLS.map((tool) => (
-        <button
-          type="button"
-          class="sb-keycap"
-          data-tool={tool.id}
-          data-key={tool.key}
-          aria-pressed={tool.id === initialTool ? 'true' : 'false'}
-          title={`${tool.label} (${tool.key})`}
-          style={`--swatch: ${tool.swatch};`}
-        >
-          <span class="sb-key-top">
-            <span class="sb-key-num">{tool.key}</span>
-            <span class="sb-key-dot" aria-hidden="true"></span>
-          </span>
-          <span class="sb-key-label">{tool.label}</span>
-          <span class="sb-key-bar" aria-hidden="true"></span>
-        </button>
-      ))}
-    </div>
-
-    <div class="sb-utils">
-      <div class="sb-brush-group" role="group" aria-label="Brush size">
-        <span class="sb-util-label">BRUSH</span>
-        <div class="sb-brush-btns">
-          <button type="button" class="sb-mini-key" data-brush="2" aria-pressed="false" title="Small brush ([)">
-            <span class="sb-bdot sb-bdot-s" aria-hidden="true"></span>
-            <span class="sb-sr">Small</span>
+    <div class="sb-row">
+      <div class="sb-keys" role="group" aria-label="Core elements">
+        {coreTools.map((tool) => (
+          <button
+            type="button"
+            class="sb-keycap"
+            data-tool={tool.id}
+            data-key={tool.key}
+            data-swatch={tool.swatch}
+            data-hint={tool.hint}
+            aria-pressed={tool.id === initialTool ? 'true' : 'false'}
+            title={`${tool.hint} (${tool.key})`}
+            style={`--swatch: ${tool.swatch};`}
+          >
+            <span class="sb-key-top">
+              <span class="sb-key-num">{tool.key}</span>
+              <span class="sb-key-dot" aria-hidden="true"></span>
+            </span>
+            <span class="sb-key-label">{tool.label}</span>
+            <span class="sb-key-bar" aria-hidden="true"></span>
           </button>
-          <button type="button" class="sb-mini-key" data-brush="4" aria-pressed="true" title="Medium brush">
-            <span class="sb-bdot sb-bdot-m" aria-hidden="true"></span>
-            <span class="sb-sr">Medium</span>
-          </button>
-          <button type="button" class="sb-mini-key" data-brush="7" aria-pressed="false" title="Large brush (])">
-            <span class="sb-bdot sb-bdot-l" aria-hidden="true"></span>
-            <span class="sb-sr">Large</span>
-          </button>
-        </div>
+        ))}
       </div>
 
       <button type="button" class="sb-keycap sb-reset-key" data-sandbox-reset title="Reset sandbox (R)">
@@ -78,50 +87,202 @@ const { initialTool = 'fire' } = Astro.props;
           <span class="sb-key-num">R</span>
           <span class="sb-key-dot sb-reset-dot" aria-hidden="true"></span>
         </span>
-        <span class="sb-key-label">RESET</span>
+        <span class="sb-key-label" data-reset-label>RESET</span>
         <span class="sb-key-bar" aria-hidden="true"></span>
       </button>
     </div>
+
+    <div class="sb-row sb-row-secondary">
+      <div class="sb-group">
+        <span class="sb-group-label">BREW</span>
+        <div class="sb-keys sb-brew-keys" role="group" aria-label="Coffee brewing materials">
+          {brewTools.map((tool) => (
+            <button
+              type="button"
+              class="sb-keycap sb-brew-cap"
+              data-tool={tool.id}
+              data-key={tool.key}
+              data-swatch={tool.swatch}
+              data-hint={tool.hint}
+              aria-pressed={tool.id === initialTool ? 'true' : 'false'}
+              title={`${tool.hint} (${tool.key})`}
+              style={`--swatch: ${tool.swatch};`}
+            >
+              <span class="sb-key-top">
+                <span class="sb-key-num">{tool.key}</span>
+                <span class="sb-key-dot" aria-hidden="true"></span>
+              </span>
+              <span class="sb-key-label">{tool.label}</span>
+              <span class="sb-key-bar" aria-hidden="true"></span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div class="sb-group sb-brush-group" role="group" aria-label="Brush size">
+        <span class="sb-group-label">BRUSH [ ]</span>
+        <div class="sb-brush-btns">
+          {BRUSH_SIZES.map((size) => (
+            <button
+              type="button"
+              class="sb-mini-key"
+              data-brush={size}
+              aria-pressed={size === 4 ? 'true' : 'false'}
+              title={`Brush radius ${size} ([ / ] or Shift+Wheel)`}
+            >
+              {size}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
   </div>
-</div>
+</section>
 
 <script>
-  import { mountSandbox, type SandboxHandle } from '../sandbox/index';
+  import { BRUSH_SIZES, GRID_H, GRID_W, mountSandbox, type SandboxHandle } from '../sandbox/index';
 
   const mounted = new WeakMap<HTMLElement, { handle: SandboxHandle; cleanup: () => void }>();
 
   function initRoot(root: HTMLElement) {
     if (mounted.has(root)) return;
     const canvas = root.querySelector<HTMLCanvasElement>('[data-sandbox-canvas]');
+    const stage = root.querySelector<HTMLElement>('[data-sandbox-stage]');
+    const ring = root.querySelector<HTMLElement>('[data-brush-ring]');
+    const kbCursor = root.querySelector<HTMLElement>('[data-kb-cursor]');
+    const readout = root.querySelector<HTMLElement>('[data-tool-readout]');
     if (!canvas) return;
 
     const handle = mountSandbox(canvas);
     const toolBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tool]'));
     const brushBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-brush]'));
     const resetBtn = root.querySelector<HTMLButtonElement>('[data-sandbox-reset]');
+    const resetLabel = root.querySelector<HTMLElement>('[data-reset-label]');
 
-    const brushSizes = [2, 4, 7];
-    let brushIdx = 1;
+    const brushSizes = Array.from(BRUSH_SIZES);
+    let brushIdx = brushSizes.indexOf(4);
+    if (brushIdx === -1) brushIdx = 2;
+    let currentBrush = brushSizes[brushIdx];
+    let currentSwatch = '';
+    let pointerOnCanvas = false;
+    let lastClientX = 0;
+    let lastClientY = 0;
+
+    // Scoped visibility for keyboard shortcuts (>= 50% visible)
+    let isHalfVisible = true;
+    let viewObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      viewObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry) isHalfVisible = entry.intersectionRatio >= 0.5;
+        },
+        { threshold: [0, 0.5, 1] }
+      );
+      viewObserver.observe(root);
+    }
+
+    // Two-press reset confirmation (when user has drawn)
+    let resetArmed = false;
+    let resetArmTimer: number | null = null;
+    const disarmReset = () => {
+      resetArmed = false;
+      if (resetArmTimer !== null) {
+        clearTimeout(resetArmTimer);
+        resetArmTimer = null;
+      }
+      if (resetLabel) resetLabel.textContent = 'RESET';
+      resetBtn?.removeAttribute('data-armed');
+    };
+
+    const requestReset = () => {
+      if (handle.hasDrawn() && !resetArmed) {
+        resetArmed = true;
+        if (resetLabel) resetLabel.textContent = 'AGAIN?';
+        resetBtn?.setAttribute('data-armed', 'true');
+        resetArmTimer = window.setTimeout(disarmReset, 2000);
+        return;
+      }
+      disarmReset();
+      handle.reset();
+    };
+
+    // Keyboard drawing cursor (grid coordinates)
+    let kbX = Math.floor(GRID_W / 2);
+    let kbY = Math.floor(GRID_H / 2);
+    let canvasFocused = false;
+
+    const updateKbCursor = () => {
+      if (!kbCursor || !stage) return;
+      if (!canvasFocused) {
+        kbCursor.style.opacity = '0';
+        return;
+      }
+      const rect = stage.getBoundingClientRect();
+      const x = ((kbX + 0.5) / GRID_W) * rect.width;
+      const y = ((kbY + 0.5) / GRID_H) * rect.height;
+      const cellPx = rect.width / GRID_W;
+      const cellsDiam = currentBrush === 1 ? 1 : currentBrush * 2 - 1;
+      const diamPx = Math.max(12, Math.round(cellsDiam * cellPx));
+
+      kbCursor.style.width = `${diamPx}px`;
+      kbCursor.style.height = `${diamPx}px`;
+      kbCursor.style.transform = `translate(${x - diamPx / 2}px, ${y - diamPx / 2}px)`;
+      if (currentSwatch) kbCursor.style.setProperty('--ring-color', currentSwatch);
+      kbCursor.style.opacity = '1';
+    };
+
+    const updateRing = () => {
+      if (!ring || !stage) return;
+      if (!pointerOnCanvas) {
+        ring.style.opacity = '0';
+        return;
+      }
+      const rect = stage.getBoundingClientRect();
+      const cellPx = rect.width / GRID_W;
+      const cellsDiam = currentBrush === 1 ? 1 : currentBrush * 2 - 1;
+      const diamPx = Math.max(6, Math.round(cellsDiam * cellPx));
+      const x = lastClientX - rect.left;
+      const y = lastClientY - rect.top;
+
+      ring.style.width = `${diamPx}px`;
+      ring.style.height = `${diamPx}px`;
+      ring.style.transform = `translate(${x - diamPx / 2}px, ${y - diamPx / 2}px)`;
+      if (currentSwatch) {
+        ring.style.setProperty('--ring-color', currentSwatch);
+      }
+      ring.style.opacity = '1';
+    };
 
     const selectTool = (id: string, notifyEngine = true) => {
       for (const btn of toolBtns) {
-        btn.setAttribute('aria-pressed', btn.dataset.tool === id ? 'true' : 'false');
+        const active = btn.dataset.tool === id;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        if (active) {
+          if (btn.dataset.swatch) currentSwatch = btn.dataset.swatch;
+          if (readout && btn.dataset.hint) readout.textContent = btn.dataset.hint;
+        }
       }
       if (notifyEngine) handle.setTool(id);
+      updateRing();
+      updateKbCursor();
     };
 
     const selectBrush = (size: number, notifyEngine = true) => {
-      const idx = brushSizes.indexOf(size);
+      const idx = brushSizes.indexOf(size as (typeof BRUSH_SIZES)[number]);
       if (idx !== -1) brushIdx = idx;
+      currentBrush = size;
       for (const btn of brushBtns) {
         btn.setAttribute('aria-pressed', Number(btn.dataset.brush) === size ? 'true' : 'false');
       }
       if (notifyEngine) handle.setBrush(size);
+      updateRing();
+      updateKbCursor();
     };
 
     const initialTool = root.dataset.initialTool || 'fire';
     selectTool(initialTool, false);
-    selectBrush(4, false);
+    selectBrush(currentBrush, false);
 
     const onToolClick = (e: Event) => {
       const btn = e.currentTarget as HTMLButtonElement;
@@ -136,15 +297,63 @@ const { initialTool = 'fire' } = Astro.props;
     };
 
     const onResetClick = () => {
-      handle.reset();
+      requestReset();
+    };
+
+    const onCanvasFocus = () => {
+      canvasFocused = true;
+      updateKbCursor();
+    };
+
+    const onCanvasBlur = () => {
+      canvasFocused = false;
+      updateKbCursor();
+    };
+
+    const onCanvasKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const step = e.shiftKey ? 14 : 4;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        kbX = Math.max(0, kbX - step);
+        updateKbCursor();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        kbX = Math.min(GRID_W - 1, kbX + step);
+        updateKbCursor();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        kbY = Math.max(0, kbY - step);
+        updateKbCursor();
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        kbY = Math.min(GRID_H - 3, kbY + step);
+        updateKbCursor();
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        handle.paintAt(kbX, kbY);
+      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
 
-      const byKey = toolBtns.find((b) => b.dataset.key === e.key);
+      // Only handle shortcuts when sandbox is >= 50% in view or focus is inside it
+      const focusInside = root.contains(document.activeElement);
+      if (!isHalfVisible && !focusInside) return;
+
+      const pressed = e.key.toUpperCase();
+      const byKey = toolBtns.find((b) => (b.dataset.key || '').toUpperCase() === pressed);
       if (byKey && byKey.dataset.tool) {
         selectTool(byKey.dataset.tool, true);
         return;
@@ -156,20 +365,65 @@ const { initialTool = 'fire' } = Astro.props;
         brushIdx = Math.min(brushSizes.length - 1, brushIdx + 1);
         selectBrush(brushSizes[brushIdx], true);
       } else if (e.key === 'r' || e.key === 'R') {
-        handle.reset();
+        requestReset();
       }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!e.shiftKey) return;
+      e.preventDefault();
+      if (e.deltaY < 0) {
+        brushIdx = Math.min(brushSizes.length - 1, brushIdx + 1);
+      } else if (e.deltaY > 0) {
+        brushIdx = Math.max(0, brushIdx - 1);
+      }
+      selectBrush(brushSizes[brushIdx], true);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') {
+        pointerOnCanvas = false;
+        updateRing();
+        return;
+      }
+      pointerOnCanvas = true;
+      lastClientX = e.clientX;
+      lastClientY = e.clientY;
+      updateRing();
+    };
+
+    const onPointerLeave = () => {
+      pointerOnCanvas = false;
+      updateRing();
     };
 
     toolBtns.forEach((b) => b.addEventListener('click', onToolClick));
     brushBtns.forEach((b) => b.addEventListener('click', onBrushClick));
     resetBtn?.addEventListener('click', onResetClick);
+    canvas.addEventListener('focus', onCanvasFocus);
+    canvas.addEventListener('blur', onCanvasBlur);
+    canvas.addEventListener('keydown', onCanvasKeyDown);
     window.addEventListener('keydown', onKeyDown);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerleave', onPointerLeave);
 
     const cleanup = () => {
+      disarmReset();
+      if (viewObserver) {
+        viewObserver.disconnect();
+        viewObserver = null;
+      }
       toolBtns.forEach((b) => b.removeEventListener('click', onToolClick));
       brushBtns.forEach((b) => b.removeEventListener('click', onBrushClick));
       resetBtn?.removeEventListener('click', onResetClick);
+      canvas.removeEventListener('focus', onCanvasFocus);
+      canvas.removeEventListener('blur', onCanvasBlur);
+      canvas.removeEventListener('keydown', onCanvasKeyDown);
       window.removeEventListener('keydown', onKeyDown);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
       handle.destroy();
       mounted.delete(root);
     };
@@ -193,16 +447,51 @@ const { initialTool = 'fire' } = Astro.props;
 <style>
   .sb-root {
     --sb-mono: var(--font-mono, ui-monospace, "JetBrains Mono", monospace);
+    position: relative;
     display: flex;
     flex-direction: column;
     width: 100%;
-    background: var(--panel, #161513);
-    border: 1px solid var(--line, #2c2925);
+    background: var(--panel);
+    border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
-    color: var(--ink, #ece6dc);
+    color: var(--ink);
     font-family: var(--sb-mono);
     user-select: none;
+  }
+
+  .sb-skip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    z-index: 20;
+    font-family: var(--sb-mono);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .sb-skip:focus,
+  .sb-skip:focus-visible {
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 8px 12px;
+    overflow: visible;
+    clip: auto;
+    top: 8px;
+    left: 8px;
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 4px;
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 
   .sb-header {
@@ -210,12 +499,12 @@ const { initialTool = 'fire' } = Astro.props;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 7px 12px;
-    background: var(--panel-2, #1d1b18);
-    border-bottom: 1px solid var(--line, #2c2925);
+    padding: 8px 12px;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--line);
     font-size: 11px;
-    letter-spacing: 0.08em;
-    color: var(--muted, #8d867b);
+    letter-spacing: 0.04em;
+    color: var(--muted);
   }
 
   .sb-status {
@@ -229,14 +518,15 @@ const { initialTool = 'fire' } = Astro.props;
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--ok, #59d68a);
-    box-shadow: 0 0 8px var(--ok, #59d68a);
+    background: var(--ok);
+    box-shadow: 0 0 8px var(--ok);
     flex-shrink: 0;
   }
 
-  .sb-title {
-    color: var(--ink, #ece6dc);
-    font-weight: 600;
+  .sb-readout {
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -246,18 +536,30 @@ const { initialTool = 'fire' } = Astro.props;
     display: flex;
     align-items: center;
     gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .sb-mobile-hint {
+    display: none;
+    font-size: 11px;
+    color: var(--muted);
     white-space: nowrap;
   }
 
   .sb-sep {
-    opacity: 0.4;
+    color: var(--muted);
   }
 
   .sb-stage {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: var(--bg, #0e0d0c);
+    max-height: 55vh;
+    min-height: 240px;
+    background: var(--bg);
     overflow: hidden;
   }
 
@@ -271,15 +573,120 @@ const { initialTool = 'fire' } = Astro.props;
     cursor: crosshair;
   }
 
+  .sb-canvas:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+
+  .sb-brush-ring,
+  .sb-kb-cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, width, height;
+    transition: opacity 80ms ease;
+  }
+
+  .sb-brush-ring {
+    border: 1.5px solid var(--ring-color, var(--signal));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 70%, transparent);
+  }
+
+  .sb-kb-cursor {
+    border: 2px solid var(--ink);
+    box-shadow: 0 0 0 1px var(--bg);
+  }
+
+  .sb-kb-cursor::before,
+  .sb-kb-cursor::after {
+    content: '';
+    position: absolute;
+    background: var(--ring-color, var(--signal));
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .sb-kb-cursor::before {
+    width: 10px;
+    height: 2px;
+  }
+
+  .sb-kb-cursor::after {
+    width: 2px;
+    height: 10px;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .sb-brush-ring {
+      display: none;
+    }
+  }
+
+  .sb-noscript {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  .sb-noscript-word {
+    font-family: var(--sb-mono);
+    font-size: clamp(2rem, 8vw, 4.5rem);
+    font-weight: 800;
+    letter-spacing: 0.22em;
+    padding-left: 0.22em;
+  }
+
+  .sb-noscript-bar {
+    width: clamp(160px, 46%, 420px);
+    height: 6px;
+    background: var(--muted);
+  }
+
   .sb-deck {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 10px 12px 12px;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+  }
+
+  .sb-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px 12px 12px;
-    background: var(--panel, #161513);
-    border-top: 1px solid var(--line, #2c2925);
+    gap: 8px;
+  }
+
+  .sb-row-secondary {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    align-items: center;
+  }
+
+  .sb-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sb-group-label {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    white-space: nowrap;
   }
 
   .sb-keys {
@@ -293,18 +700,18 @@ const { initialTool = 'fire' } = Astro.props;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    width: 56px;
+    min-width: 58px;
     height: 48px;
-    padding: 6px 6px 7px;
-    background: linear-gradient(180deg, #24211d 0%, var(--panel-2, #1d1b18) 100%);
-    border: 1px solid var(--line, #2c2925);
+    padding: 5px 7px 7px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
     border-radius: 5px;
-    color: var(--ink, #ece6dc);
+    color: var(--ink);
     font-family: var(--sb-mono);
     cursor: pointer;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.06),
-      0 3px 0 #090807;
+      inset 0 1px 0 color-mix(in srgb, var(--ink) 8%, transparent),
+      0 3px 0 var(--bg);
     transition:
       transform 90ms ease,
       box-shadow 90ms ease,
@@ -312,27 +719,37 @@ const { initialTool = 'fire' } = Astro.props;
       background-color 120ms ease;
   }
 
+  .sb-brew-cap {
+    height: 44px;
+    padding: 4px 7px 6px;
+  }
+
   .sb-keycap:hover {
     transform: translateY(-1px);
-    border-color: #46413b;
+    border-color: var(--line-2, var(--muted));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      0 4px 0 #090807;
+      inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent),
+      0 4px 0 var(--bg);
   }
 
   .sb-keycap:active,
   .sb-keycap[aria-pressed='true'] {
     transform: translateY(2px);
-    background: #141311;
-    border-color: var(--signal, #ff5a1f);
+    background: var(--bg);
+    border-color: var(--signal);
     box-shadow:
-      inset 0 2px 5px rgba(0, 0, 0, 0.65),
-      0 1px 0 #090807;
+      inset 0 2px 5px color-mix(in srgb, var(--bg) 80%, transparent),
+      0 1px 0 var(--bg);
+  }
+
+  .sb-reset-key[data-armed='true'] {
+    border-color: var(--warn);
+    color: var(--warn);
   }
 
   .sb-keycap:focus-visible,
   .sb-mini-key:focus-visible {
-    outline: 2px solid var(--signal, #ff5a1f);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 
@@ -341,28 +758,29 @@ const { initialTool = 'fire' } = Astro.props;
     align-items: center;
     justify-content: space-between;
     width: 100%;
+    gap: 6px;
   }
 
   .sb-key-num {
-    font-size: 9px;
+    font-size: 11px;
     line-height: 1;
-    color: var(--muted, #8d867b);
+    color: var(--muted);
   }
 
   .sb-key-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--swatch, var(--muted, #8d867b));
-    box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
+    background: var(--swatch, var(--muted));
+    box-shadow: 0 0 4px color-mix(in srgb, var(--bg) 70%, transparent);
   }
 
   .sb-keycap[aria-pressed='true'] .sb-key-dot {
-    box-shadow: 0 0 7px var(--swatch, var(--signal, #ff5a1f));
+    box-shadow: 0 0 7px var(--swatch, var(--signal));
   }
 
   .sb-key-label {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.04em;
     line-height: 1;
@@ -381,25 +799,11 @@ const { initialTool = 'fire' } = Astro.props;
   }
 
   .sb-keycap[aria-pressed='true'] .sb-key-bar {
-    background: var(--signal, #ff5a1f);
-  }
-
-  .sb-utils {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    background: var(--signal);
   }
 
   .sb-brush-group {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .sb-util-label {
-    font-size: 9px;
-    letter-spacing: 0.09em;
-    color: var(--muted, #8d867b);
+    margin-left: auto;
   }
 
   .sb-brush-btns {
@@ -411,68 +815,74 @@ const { initialTool = 'fire' } = Astro.props;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 30px;
-    height: 30px;
-    background: var(--panel-2, #1d1b18);
-    border: 1px solid var(--line, #2c2925);
+    min-width: 32px;
+    height: 32px;
+    padding: 0 6px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
     border-radius: 4px;
+    color: var(--ink);
+    font-family: var(--sb-mono);
+    font-size: 11px;
+    font-weight: 600;
     cursor: pointer;
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 2px 0 #090807;
-    transition: transform 90ms ease, border-color 120ms ease;
+      inset 0 1px 0 color-mix(in srgb, var(--ink) 7%, transparent),
+      0 2px 0 var(--bg);
+    transition: transform 90ms ease, border-color 120ms ease, color 120ms ease;
   }
 
   .sb-mini-key:hover {
     transform: translateY(-1px);
-    border-color: #46413b;
+    border-color: var(--line-2, var(--muted));
   }
 
   .sb-mini-key[aria-pressed='true'] {
     transform: translateY(1px);
-    background: #141311;
-    border-color: var(--signal, #ff5a1f);
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+    background: var(--bg);
+    border-color: var(--signal);
+    color: var(--signal);
+    box-shadow: inset 0 2px 4px color-mix(in srgb, var(--bg) 75%, transparent);
   }
-
-  .sb-bdot {
-    border-radius: 50%;
-    background: var(--ink, #ece6dc);
-  }
-
-  .sb-mini-key[aria-pressed='true'] .sb-bdot {
-    background: var(--signal, #ff5a1f);
-  }
-
-  .sb-bdot-s { width: 4px; height: 4px; }
-  .sb-bdot-m { width: 7px; height: 7px; }
-  .sb-bdot-l { width: 11px; height: 11px; }
 
   .sb-reset-key {
-    width: 56px;
+    min-width: 64px;
   }
 
   .sb-reset-dot {
-    background: var(--warn, #ffb020);
+    background: var(--warn);
   }
 
-  .sb-sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+  @media (pointer: coarse) {
+    .sb-keycap,
+    .sb-brew-cap,
+    .sb-reset-key,
+    .sb-mini-key {
+      min-width: 44px;
+      min-height: 44px;
+    }
   }
 
   @media (max-width: 720px) {
+    .sb-header {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 8px 10px;
+    }
+
     .sb-hints {
       display: none;
     }
 
+    .sb-mobile-hint {
+      display: block;
+    }
+
     .sb-stage {
       aspect-ratio: 4 / 3;
-      max-height: 46vh;
+      max-height: 42vh;
+      min-height: 200px;
     }
 
     .sb-deck {
@@ -487,23 +897,61 @@ const { initialTool = 'fire' } = Astro.props;
       gap: 5px;
     }
 
-    .sb-keycap {
-      width: auto;
-      height: 40px;
-      padding: 4px 5px 5px;
+    .sb-brew-keys {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .sb-keycap,
+    .sb-brew-cap {
+      min-width: 44px;
+      min-height: 44px;
+      height: auto;
+      padding: 5px 5px 7px;
     }
 
     .sb-key-label {
-      font-size: 9px;
-    }
-
-    .sb-utils {
-      width: 100%;
-      justify-content: space-between;
+      font-size: 11px;
     }
 
     .sb-reset-key {
-      width: 64px;
+      width: 100%;
+      min-height: 44px;
+      height: 44px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .sb-reset-key .sb-key-top {
+      width: auto;
+      gap: 6px;
+    }
+
+    .sb-group {
+      width: 100%;
+    }
+
+    .sb-brush-group {
+      margin-left: 0;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .sb-brush-btns {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(44px, 1fr));
+      width: 100%;
+      gap: 4px;
+    }
+
+    .sb-mini-key {
+      min-width: 44px;
+      min-height: 44px;
+      height: 44px;
+      padding: 0;
+      font-size: 12px;
     }
   }
 </style>

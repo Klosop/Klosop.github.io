@@ -5,6 +5,8 @@ status: paused
 cover: /projects/coffee-cafe.jpg
 year: 2026
 tags: [Three.js, TypeScript, Simulation, Web Audio]
+category: [Simulation, Game, Coffee]
+bay: true
 role: Solo
 repo: https://github.com/Klosop/coffee-cafe
 demo: https://klosop.github.io/coffee-cafe/

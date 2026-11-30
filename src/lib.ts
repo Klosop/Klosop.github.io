@@ -25,5 +25,19 @@ export async function getProjects() {
     b.data.year - a.data.year);
 }
 
-/** Catalog number shown on each cartridge, stable by list position. */
-export const catalogNo = (i: number) => `KL-${String(i + 1).padStart(2, '0')}`;
+/** WebP variants generated next to each cover JPG (see public/projects). */
+export function coverSources(cover?: string) {
+  if (!cover) return null;
+  const base = cover.replace(/\.jpg$/, '');
+  return { thumb: `${base}-240.webp`, small: `${base}-720.webp`, large: `${base}.webp`, fallback: cover };
+}
+
+/** Categories across all projects, most used first, with counts. */
+export function categoryCounts(projects: { data: { category: string[] } }[]) {
+  const counts = new Map<string, number>();
+  for (const p of projects) for (const c of p.data.category) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+export const slugify = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-');

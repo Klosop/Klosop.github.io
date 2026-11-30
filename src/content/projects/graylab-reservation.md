@@ -5,6 +5,7 @@ status: in-progress
 cover: /projects/graylab-reservation.jpg
 year: 2026
 tags: [Next.js, TypeScript, Supabase, Drizzle, Tailwind]
+category: [Business, Café, Web app]
 role: Solo
 demo: https://graylab-reservation.vercel.app/
 featured: true

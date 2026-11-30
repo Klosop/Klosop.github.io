@@ -5,6 +5,7 @@ status: prototype
 cover: /projects/trupest.jpg
 year: 2026
 tags: [Vue, TypeScript, Fastify, WebSockets]
+category: [Game, Card game, Multiplayer]
 role: Web demo port. The game is by Zephaniah D.A.
 repo: https://github.com/Klosop/trupest
 demo: https://klosop.github.io/trupest/

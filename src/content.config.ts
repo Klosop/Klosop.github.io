@@ -10,7 +10,9 @@ const projects = defineCollection({
     summary: z.string(),                       // one line, shown on the card
     status: z.enum(['shipped', 'in-progress', 'prototype', 'paused', 'archived']),
     year: z.number(),
-    tags: z.array(z.string()).default([]),     // tech / topics
+    tags: z.array(z.string()).default([]),     // tech stack ("parts")
+    category: z.array(z.string()).default([]), // what it is: Simulation, Game, Business, Tool, Café…
+    bay: z.boolean().default(false),           // large showcase card at the top of Work
     role: z.string().optional(),               // e.g. "Solo", "Frontend on a team of 3"
     cover: z.string().optional(),              // path under /public, e.g. /projects/foo/cover.png
     repo: z.string().url().optional(),

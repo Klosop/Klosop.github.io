@@ -1,20 +1,22 @@
 import { SandboxAudio } from './audio';
-import { TOOL_BY_ID, TOOLS, type ToolId } from './materials';
+import { BRUSH_SIZES, TOOL_BY_ID, TOOLS, type ToolId } from './materials';
 import { SandboxRenderer } from './render';
 import { SandboxSim } from './sim';
 
-export { TOOLS, type ToolId };
+export { BRUSH_SIZES, TOOLS, type ToolId };
+export const GRID_W = 280;
+export const GRID_H = 158;
 
 export interface SandboxHandle {
   setTool(id: string): void;
   setBrush(size: number): void;
+  paintAt(gridX: number, gridY: number): void;
+  hasDrawn(): boolean;
   reset(): void;
   setSoundEnabled(on: boolean): void;
   destroy(): void;
 }
 
-const GRID_W = 280;
-const GRID_H = 158;
 const STEP_MS = 1000 / 60;
 const IDLE_ATTRACT_MS = 20000;
 const REDUCED_SETTLE_MS = 1600;
@@ -49,11 +51,27 @@ export function mountSandbox(
   let activeStrokeTool: ToolId = currentTool;
 
   let userInteracted = false;
+  let userHasDrawn = false;
   let lastInteractionTime = 0;
   let destroyed = false;
 
-  // Render initial static frame immediately
-  renderer.render(sim);
+  // Sync canvas background from CSS --bg at mount and on 'klosop:theme'
+  const syncTheme = () => {
+    if (typeof window === 'undefined') return;
+    const bg =
+      getComputedStyle(canvas).getPropertyValue('--bg').trim() ||
+      getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    if (bg) {
+      renderer.setBackgroundFromCss(bg);
+    }
+    renderer.render(sim);
+  };
+
+  syncTheme();
+
+  const onTheme = () => {
+    syncTheme();
+  };
 
   const clientToGrid = (clientX: number, clientY: number): [number, number] => {
     const rect = canvas.getBoundingClientRect();
@@ -96,6 +114,7 @@ export function mountSandbox(
     const [gx, gy] = clientToGrid(e.clientX, e.clientY);
     lastGridX = gx;
     lastGridY = gy;
+    userHasDrawn = true;
     sim.paintLine(gx, gy, gx, gy, activeStrokeTool, brushRadius);
     audio.playDrawFoley(activeStrokeTool);
     renderer.render(sim);
@@ -228,6 +247,7 @@ export function mountSandbox(
   window.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('contextmenu', onContextMenu);
   window.addEventListener('keydown', onFirstKey, { passive: true });
+  window.addEventListener('klosop:theme', onTheme);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   if (!reducedMotion && isVisible && isTabVisible) {
@@ -243,12 +263,25 @@ export function mountSandbox(
       }
     },
     setBrush(size: number) {
-      brushRadius = Math.max(1, Math.min(12, Math.round(size)));
+      brushRadius = Math.max(1, Math.min(16, Math.round(size)));
       audio.unlock();
       audio.playKeycap();
     },
+    paintAt(gridX: number, gridY: number) {
+      markInteraction();
+      userHasDrawn = true;
+      const gx = Math.max(0, Math.min(GRID_W - 1, Math.round(gridX)));
+      const gy = Math.max(0, Math.min(GRID_H - 1, Math.round(gridY)));
+      sim.paintLine(gx, gy, gx, gy, currentTool, brushRadius);
+      audio.playDrawFoley(currentTool);
+      renderer.render(sim);
+    },
+    hasDrawn() {
+      return userHasDrawn;
+    },
     reset() {
       audio.unlock();
+      userHasDrawn = false;
       sim.reset();
       renderer.render(sim);
       audio.playReset();
@@ -269,6 +302,7 @@ export function mountSandbox(
       window.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('keydown', onFirstKey);
+      window.removeEventListener('klosop:theme', onTheme);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       audio.destroy();
     },

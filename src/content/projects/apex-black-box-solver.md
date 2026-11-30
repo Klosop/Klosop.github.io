@@ -5,6 +5,7 @@ status: shipped
 cover: /projects/apex-black-box-solver.jpg
 year: 2026
 tags: [JavaScript, Python, Solver]
+category: [Tool, Gaming]
 role: Solo
 repo: https://github.com/Klosop/apex-black-box-solver
 demo: https://klosop.github.io/apex-black-box-solver/

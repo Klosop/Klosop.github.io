@@ -5,6 +5,7 @@ status: shipped
 cover: /projects/po-bridge.jpg
 year: 2026
 tags: [Python, Pyodide, WebAssembly, XML, Excel]
+category: [Business, Tool, Automation]
 role: Solo, built for a real shop
 repo: https://github.com/Klosop/po-bridge
 demo: https://klosop.github.io/po-bridge/

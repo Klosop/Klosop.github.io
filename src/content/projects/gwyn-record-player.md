@@ -5,6 +5,7 @@ status: shipped
 cover: /projects/gwyn-record-player.jpg
 year: 2026
 tags: [TypeScript, Web Audio, Vite, Illustration]
+category: [Gift, Music, Interactive]
 role: Solo
 repo: https://github.com/Klosop/gwyn-record-player
 demo: https://klosop.github.io/gwyn-record-player/

@@ -2,109 +2,129 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import { profile } from '../data/profile';
-import { getProjects, statusLabel, statusLed, catalogNo } from '../lib';
+import { getProjects, statusLabel, statusLed, coverSources, categoryCounts, slugify } from '../lib';
 
-// The sandbox hero is its own component; until it exists the frame shows a static wordmark.
+// The sandbox hero is its own component; without it the screen shows a static wordmark.
 const sandboxModules = import.meta.glob('../components/Sandbox.astro', { eager: true }) as Record<string, { default: any }>;
 const Sandbox = Object.values(sandboxModules)[0]?.default;
 
 const projects = await getProjects();
-const liveDemos = projects.filter((p) => p.data.demo).length;
-const stacks = new Set(projects.flatMap((p) => p.data.tags)).size;
+const bays = projects.filter((p) => p.data.bay);
+const rest = projects.filter((p) => !p.data.bay);
+const cats = categoryCounts(projects);
+const catAttr = (c: string[]) => c.map(slugify).join(' ');
 ---
 <Base>
-  <section aria-label="Sandbox" data-enter>
-    <div class="wrap">
-      <div class="hero-frame">
-        <span class="screws" aria-hidden="true"></span>
-        {Sandbox ? <Sandbox /> : (
-          <>
-            <div class="hero-bar"><span class="label"><b>Fig. 01</b> · live sandbox</span></div>
-            <div class="hero-fallback" role="img" aria-label={profile.name}>{profile.name.toUpperCase()}</div>
-          </>
-        )}
-      </div>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap" data-enter>
       <div class="intro">
-        <h1>I make stuff. <em>Mostly sandboxes.</em></h1>
+        <h1 id="hero-title">I make stuff. <span class="hl">Mostly sandboxes.</span></h1>
         <div>
           <p>{profile.subline}</p>
           <div class="keys">
+            {profile.email && <a class="key primary" href={`mailto:${profile.email}`}><Icon name="mail" />Email me</a>}
             {profile.links.map((l) => (
-              <a class="key" href={l.href} rel="me">
-                <Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}
-              </a>
+              <a class="key" href={l.href} rel="me"><Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}</a>
             ))}
-            {profile.email && (
-              <a class="key" href={`mailto:${profile.email}`}><Icon name="mail" />Email</a>
-            )}
           </div>
         </div>
+      </div>
+      <div class="bezel screen">
+        <span class="screws" aria-hidden="true"></span>
+        {Sandbox ? <Sandbox /> : <div class="hero-fallback" role="img" aria-label={profile.name}>{profile.name.toUpperCase()}</div>}
       </div>
     </div>
   </section>
 
   <section id="about">
-    <div class="wrap">
-      <div class="sec-head">
-        <span class="label"><b>01</b> / Operator</span>
-        <h2>About</h2>
-      </div>
-      <div class="spec">
-        <span class="label" aria-hidden="true">{profile.role}</span>
-        <div>
-          {profile.about.map((para) => <p>{para}</p>)}
-          <div class="readout">
-            <div><span class="label">Projects</span><strong>{projects.length}</strong></div>
-            <div><span class="label">Play in browser</span><strong>{liveDemos}</strong></div>
-            <div><span class="label">Parts used</span><strong>{stacks}</strong></div>
-          </div>
-        </div>
-      </div>
+    <div class="wrap about">
+      <h2 class="title">About</h2>
+      <div>{profile.about.map((para) => <p>{para}</p>)}</div>
     </div>
   </section>
 
   <section id="work">
     <div class="wrap">
-      <div class="sec-head">
-        <span class="label"><b>02</b> / Catalog</span>
-        <h2>Work</h2>
-      </div>
-      <div class="carts">
-        {projects.map((p, i) => (
-          <a class="cart" href={`/projects/${p.id}/`}>
-            <div class="cart-top">
-              <span class="label">{catalogNo(i)}</span>
-              <span class="cart-status label">
-                <span class={`led ${statusLed[p.data.status]}`} aria-hidden="true"></span>{statusLabel[p.data.status]} · {p.data.year}
-              </span>
-            </div>
-            {p.data.cover && (
-              <div class="cart-screen"><img src={p.data.cover} alt={`${p.data.title} screenshot`} loading="lazy" width="1280" height="720" /></div>
-            )}
-            <div class="cart-body">
-              <h3 class="cart-title">{p.data.title}</h3>
-              <p>{p.data.summary}</p>
-              <div class="parts"><span>PARTS ▸ </span>{p.data.tags.join(' · ')}</div>
-            </div>
-          </a>
+      <h2 class="title">Work</h2>
+      <div class="filters" role="group" aria-label="Filter projects by category">
+        <button class="key" type="button" data-filter="all" aria-pressed="true">All <span class="n">{projects.length}</span></button>
+        {cats.filter(([, n]) => n > 1).map(([c, n]) => (
+          <button class="key" type="button" data-filter={slugify(c)} aria-pressed="false">{c} <span class="n">{n}</span></button>
         ))}
       </div>
+
+      <div class="bays">
+        {bays.map((p) => {
+          const src = coverSources(p.data.cover);
+          return (
+            <a class="bay" href={`/projects/${p.id}/`} data-cats={catAttr(p.data.category)}>
+              {src && (
+                <div class="shot">
+                  <picture>
+                    <source type="image/webp" srcset={`${src.small} 720w, ${src.large} 1280w`} sizes="(max-width: 760px) 92vw, 600px" />
+                    <img src={src.fallback} alt={`${p.data.title} screenshot`} loading="lazy" decoding="async" width="1280" height="720" />
+                  </picture>
+                </div>
+              )}
+              <div class="body">
+                <h3>{p.data.title}</h3>
+                <span class="status meta"><span class={`led ${statusLed[p.data.status]}`} aria-hidden="true"></span>{statusLabel[p.data.status]}</span>
+                <p>{p.data.summary}</p>
+                <ul class="cats" aria-label="Categories">{p.data.category.map((c) => <li>{c}</li>)}</ul>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
+      <div class="index-head">
+        <h3>Tools, client work and other builds</h3>
+      </div>
+      <ul class="index">
+        {rest.map((p) => {
+          const src = coverSources(p.data.cover);
+          return (
+            <li data-cats={catAttr(p.data.category)}>
+              <a class="row" href={`/projects/${p.id}/`}>
+                <span class="thumb">{src && <img src={src.thumb} alt="" loading="lazy" decoding="async" width="240" height="135" />}</span>
+                <span class="name">{p.data.title}<br /><span class="status meta"><span class={`led ${statusLed[p.data.status]}`} aria-hidden="true"></span>{statusLabel[p.data.status]}</span></span>
+                <span class="sum">{p.data.summary}</span>
+                <ul class="cats" aria-label="Categories">{p.data.category.map((c) => <li>{c}</li>)}</ul>
+                <span class="arrow" aria-hidden="true"><Icon name="external" /></span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   </section>
 
   <section id="contact" class="contact">
     <div class="wrap">
-      <div class="sec-head">
-        <span class="label"><b>03</b> / Contact</span>
-        <span></span>
-      </div>
-      <h2>{profile.email ? <a href={`mailto:${profile.email}`}>Send me something weird.</a> : 'Send me something weird.'}</h2>
+      <h2 class="big">{profile.email ? <a href={`mailto:${profile.email}`}>Send me something weird.</a> : 'Send me something weird.'}</h2>
       <div class="keys">
-        {profile.email && <a class="key signal" href={`mailto:${profile.email}`}><Icon name="mail" />{profile.email}</a>}
+        {profile.email && <a class="key primary" href={`mailto:${profile.email}`}><Icon name="mail" />{profile.email}</a>}
         {profile.links.map((l) => (
           <a class="key" href={l.href} rel="me"><Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}</a>
         ))}
       </div>
     </div>
   </section>
+
+  <script>
+    // Category filter: shows the bays and rows whose categories include the pressed one.
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-filter]'));
+    const items = Array.from(document.querySelectorAll<HTMLElement>('#work [data-cats]'));
+    const indexHead = document.querySelector<HTMLElement>('#work .index-head');
+    buttons.forEach((b) => b.addEventListener('click', () => {
+      const f = b.dataset.filter!;
+      buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      items.forEach((el) => {
+        const show = f === 'all' || (el.dataset.cats ?? '').split(' ').includes(f);
+        if (show) el.removeAttribute('data-hidden'); else el.setAttribute('data-hidden', '');
+      });
+      const anyRow = document.querySelector('#work .index li:not([data-hidden])');
+      if (indexHead) { if (anyRow) indexHead.removeAttribute('data-hidden'); else indexHead.setAttribute('data-hidden', ''); }
+    }));
+  </script>
 </Base>

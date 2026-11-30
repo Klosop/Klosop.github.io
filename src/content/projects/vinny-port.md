@@ -5,6 +5,7 @@ status: shipped
 cover: /projects/vinny-port.jpg
 year: 2026
 tags: [TypeScript, Vite, Web Audio]
+category: [Portfolio, Interactive]
 role: Solo
 repo: https://github.com/Klosop/vinny-port
 demo: https://klosop.github.io/vinny-port/

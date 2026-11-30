@@ -5,6 +5,8 @@ status: in-progress
 cover: /projects/ascii-tower.jpg
 year: 2026
 tags: [TypeScript, Roguelike, Mobile, Pixel art]
+category: [Game, Roguelike, Mobile]
+bay: true
 role: Solo
 repo: https://github.com/Klosop/ascii-tower
 demo: https://klosop.github.io/ascii-tower/

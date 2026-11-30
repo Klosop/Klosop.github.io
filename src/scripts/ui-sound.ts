@@ -64,7 +64,7 @@ function render() {
     b.setAttribute('aria-pressed', String(on));
     b.querySelector('.led')?.classList.toggle('on', on);
     const t = b.querySelector('[data-sound-label]');
-    if (t) t.textContent = on ? 'SND ON' : 'SND OFF';
+    if (t) t.textContent = on ? 'Sound on' : 'Sound off';
   });
 }
 
