@@ -10,12 +10,10 @@
 }
 
 /* Klosop — instrument panel / technical manual.
-   Three themes (html[data-theme]): manual (default, light paper), cockpit, brass.
-   `.screen` is the dark lit display set into the page (the sandbox); in the dark
-   themes it simply matches the page. */
+   Field Manual: warm paper, safety red, blueprint blue. `.screen` is the dark lit
+   display set into the page (the sandbox and screenshots). */
 
-:root,
-:root[data-theme="manual"] {
+:root {
   --bg: #e9e4d8;
   --panel: #f4f0e6;
   --panel-2: #ece6d8;
@@ -37,52 +35,6 @@
   --s-bg: #0e0d0c; --s-panel: #161513; --s-panel-2: #1d1b18; --s-line: #2c2925; --s-line-2: #3a3631;
   --s-ink: #ece6dc; --s-muted: #9a9387; --s-signal: #ff5a1f; --s-signal-ink: #140a05; --s-ok: #59d68a; --s-warn: #ffb020;
   color-scheme: light;
-}
-
-:root[data-theme="cockpit"] {
-  --bg: #0b0f12;
-  --panel: #121820;
-  --panel-2: #18202a;
-  --line: #243140;
-  --line-2: #33445a;
-  --ink: #e6edf2;
-  --muted: #93a3b3;
-  --dim: #4a5a6b;
-  --signal: #ffb000;
-  --signal-hi: #ffc23a;
-  --signal-ink: #1a1100;
-  --second: #5fe1ff;
-  --ok: #59d68a;
-  --warn: #ffb000;
-  --grid: #5fe1ff0a;
-  --key-edge: #05080b;
-  --shadow: 0 0 0;
-  --s-bg: #0b0f12; --s-panel: #121820; --s-panel-2: #18202a; --s-line: #243140; --s-line-2: #33445a;
-  --s-ink: #e6edf2; --s-muted: #93a3b3; --s-signal: #ffb000; --s-signal-ink: #1a1100; --s-ok: #59d68a; --s-warn: #ffb000;
-  color-scheme: dark;
-}
-
-:root[data-theme="brass"] {
-  --bg: #120e0b;
-  --panel: #1c1612;
-  --panel-2: #241c16;
-  --line: #3b2e23;
-  --line-2: #4f3f30;
-  --ink: #f2e8d9;
-  --muted: #ad9c84;
-  --dim: #5f4f3f;
-  --signal: #e3a13a;
-  --signal-hi: #f0b550;
-  --signal-ink: #1a1206;
-  --second: #e0583a;        /* ember */
-  --ok: #4fa58a;            /* patina */
-  --warn: #e3a13a;
-  --grid: #e3a13a09;
-  --key-edge: #070504;
-  --shadow: 0 0 0;
-  --s-bg: #120e0b; --s-panel: #1c1612; --s-panel-2: #241c16; --s-line: #3b2e23; --s-line-2: #4f3f30;
-  --s-ink: #f2e8d9; --s-muted: #ad9c84; --s-signal: #e3a13a; --s-signal-ink: #1a1206; --s-ok: #4fa58a; --s-warn: #e3a13a;
-  color-scheme: dark;
 }
 
 :root {
@@ -124,7 +76,6 @@ body {
   background-size: 24px 24px;
   font: 400 17px/1.6 var(--font-body);
   caret-color: var(--signal);
-  transition: background-color .4s var(--ease), color .4s var(--ease);
 }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
@@ -201,16 +152,6 @@ p, li { text-wrap: pretty; }
   transition: color .2s;
 }
 .nav a:hover { color: var(--ink); }
-.themes { display: inline-flex; gap: 0; border: 1px solid var(--line-2); border-radius: var(--r); padding: 3px; background: var(--panel-2); }
-.themes button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px;
-  font: 600 12px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
-  color: var(--muted); background: transparent; border: 0; border-radius: 5px; cursor: pointer;
-  transition: background-color .2s, color .2s;
-}
-.themes button:hover { color: var(--ink); }
-.themes button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgb(var(--shadow) / .3); }
-.swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgb(0 0 0 / .25); flex: none; }
 
 /* ---------- sections ---------- */
 main > section { padding: clamp(64px, 9vw, 120px) 0; border-top: 1px solid var(--line); }
@@ -378,8 +319,6 @@ h2.title {
   .sheet { grid-template-columns: 1fr; }
 }
 @media (max-width: 880px) {
-  .themes .tname { display: none; }
-  .themes button { padding: 0 9px; min-width: 40px; justify-content: center; }
 }
 @media (max-width: 760px) {
   body { font-size: 16px; }
