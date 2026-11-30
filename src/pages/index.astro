@@ -1,38 +1,110 @@
 ---
 import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
 import { profile } from '../data/profile';
-import { getProjects, statusLabel } from '../lib';
+import { getProjects, statusLabel, statusLed, catalogNo } from '../lib';
+
+// The sandbox hero is its own component; until it exists the frame shows a static wordmark.
+const sandboxModules = import.meta.glob('../components/Sandbox.astro', { eager: true }) as Record<string, { default: any }>;
+const Sandbox = Object.values(sandboxModules)[0]?.default;
+
 const projects = await getProjects();
-const contacts = [
-  ...(profile.email ? [{ label: 'Email', href: `mailto:${profile.email}` }] : []),
-  ...profile.links,
-];
+const liveDemos = projects.filter((p) => p.data.demo).length;
+const stacks = new Set(projects.flatMap((p) => p.data.tags)).size;
 ---
 <Base>
-  <section>
-    <p class="muted">{[profile.role, profile.location].filter(Boolean).join(" · ")}</p>
-    <h1>{profile.name}</h1>
-    <p style="font-size:1.15rem; max-width:60ch">{profile.tagline}</p>
-    {contacts.length > 0 && (
-      <p>{contacts.map((l, i) => <>{i > 0 && ' · '}<a href={l.href}>{l.label}</a></>)}</p>
-    )}
+  <section aria-label="Sandbox" data-enter>
+    <div class="wrap">
+      <div class="hero-frame">
+        <span class="screws" aria-hidden="true"></span>
+        {Sandbox ? <Sandbox /> : (
+          <>
+            <div class="hero-bar"><span class="label"><b>Fig. 01</b> · live sandbox</span></div>
+            <div class="hero-fallback" role="img" aria-label={profile.name}>{profile.name.toUpperCase()}</div>
+          </>
+        )}
+      </div>
+      <div class="intro">
+        <h1>I make stuff. <em>Mostly sandboxes.</em></h1>
+        <div>
+          <p>{profile.subline}</p>
+          <div class="keys">
+            {profile.links.map((l) => (
+              <a class="key" href={l.href} rel="me">
+                <Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}
+              </a>
+            ))}
+            {profile.email && (
+              <a class="key" href={`mailto:${profile.email}`}><Icon name="mail" />Email</a>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
-  <h2>About</h2>
-  {profile.about.map((para) => <p style="max-width:65ch">{para}</p>)}
-
-  <h2 id="projects">Projects</h2>
-  <div class="grid">
-    {projects.map((p) => (
-      <a class="card" href={`/projects/${p.id}`}>
-        {p.data.cover && <img src={p.data.cover} alt="" loading="lazy" />}
-        <div class="body">
-          <span class="status">{statusLabel[p.data.status]} · {p.data.year}</span>
-          <h3>{p.data.title}</h3>
-          <p>{p.data.summary}</p>
-          <ul class="tags">{p.data.tags.map((t) => <li>{t}</li>)}</ul>
+  <section id="about">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="label"><b>01</b> / Operator</span>
+        <h2>About</h2>
+      </div>
+      <div class="spec">
+        <span class="label" aria-hidden="true">{profile.role}</span>
+        <div>
+          {profile.about.map((para) => <p>{para}</p>)}
+          <div class="readout">
+            <div><span class="label">Projects</span><strong>{projects.length}</strong></div>
+            <div><span class="label">Play in browser</span><strong>{liveDemos}</strong></div>
+            <div><span class="label">Parts used</span><strong>{stacks}</strong></div>
+          </div>
         </div>
-      </a>
-    ))}
-  </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="work">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="label"><b>02</b> / Catalog</span>
+        <h2>Work</h2>
+      </div>
+      <div class="carts">
+        {projects.map((p, i) => (
+          <a class="cart" href={`/projects/${p.id}/`}>
+            <div class="cart-top">
+              <span class="label">{catalogNo(i)}</span>
+              <span class="cart-status label">
+                <span class={`led ${statusLed[p.data.status]}`} aria-hidden="true"></span>{statusLabel[p.data.status]} · {p.data.year}
+              </span>
+            </div>
+            {p.data.cover && (
+              <div class="cart-screen"><img src={p.data.cover} alt={`${p.data.title} screenshot`} loading="lazy" width="1280" height="720" /></div>
+            )}
+            <div class="cart-body">
+              <h3 class="cart-title">{p.data.title}</h3>
+              <p>{p.data.summary}</p>
+              <div class="parts"><span>PARTS ▸ </span>{p.data.tags.join(' · ')}</div>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section id="contact" class="contact">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="label"><b>03</b> / Contact</span>
+        <span></span>
+      </div>
+      <h2>{profile.email ? <a href={`mailto:${profile.email}`}>Send me something weird.</a> : 'Send me something weird.'}</h2>
+      <div class="keys">
+        {profile.email && <a class="key signal" href={`mailto:${profile.email}`}><Icon name="mail" />{profile.email}</a>}
+        {profile.links.map((l) => (
+          <a class="key" href={l.href} rel="me"><Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}</a>
+        ))}
+      </div>
+    </div>
+  </section>
 </Base>

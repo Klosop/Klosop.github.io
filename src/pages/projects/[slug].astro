@@ -1,29 +1,44 @@
 ---
 import { render } from 'astro:content';
 import Base from '../../layouts/Base.astro';
-import { getProjects, statusLabel } from '../../lib';
+import Icon from '../../components/Icon.astro';
+import { getProjects, statusLabel, statusLed, catalogNo } from '../../lib';
 
 export async function getStaticPaths() {
   const projects = await getProjects();
-  return projects.map((p) => ({ params: { slug: p.id }, props: { project: p } }));
+  return projects.map((p, i) => ({ params: { slug: p.id }, props: { project: p, no: catalogNo(i) } }));
 }
-const { project } = Astro.props;
+const { project, no } = Astro.props;
 const { Content } = await render(project);
 const d = project.data;
 ---
-<Base title={d.title} description={d.summary}>
-  <p><a href="/#projects">← All projects</a></p>
-  <span class="status">{statusLabel[d.status]} · {d.year}{d.role && ` · ${d.role}`}</span>
-  <h1>{d.title}</h1>
-  <p class="muted" style="font-size:1.1rem">{d.summary}</p>
-  <ul class="tags">{d.tags.map((t) => <li>{t}</li>)}</ul>
-  {(d.demo || d.repo) && (
-    <p>
-      {d.demo && <a href={d.demo}>Live demo</a>}
-      {d.demo && d.repo && ' · '}
-      {d.repo && <a href={d.repo}>Source</a>}
-    </p>
-  )}
-  {d.cover && <img src={d.cover} alt="" style="border-radius:var(--radius); margin:24px 0" />}
-  <article style="max-width:70ch"><Content /></article>
+<Base title={d.title} description={d.summary} image={d.cover}>
+  <section data-enter>
+    <div class="wrap">
+      <a class="key back" href="/#work"><Icon name="arrow" />All work</a>
+      <div class="sheet">
+        <div>
+          <span class="label"><b>{no}</b> / spec sheet</span>
+          <h1>{d.title}</h1>
+          <p class="lede">{d.summary}</p>
+        </div>
+        <aside class="specs" aria-label="Project details">
+          <dl>
+            <div class="row"><dt>Status</dt><dd><span class="cart-status"><span class={`led ${statusLed[d.status]}`} aria-hidden="true"></span>{statusLabel[d.status]}</span></dd></div>
+            <div class="row"><dt>Year</dt><dd>{d.year}</dd></div>
+            {d.role && <div class="row"><dt>Role</dt><dd>{d.role}</dd></div>}
+            <div class="row"><dt>Parts</dt><dd>{d.tags.join(' · ')}</dd></div>
+          </dl>
+          {(d.demo || d.repo) && (
+            <div class="links">
+              {d.demo && <a class="key signal" href={d.demo}>Open demo<Icon name="external" /></a>}
+              {d.repo && <a class="key" href={d.repo}><Icon name="github" />Source</a>}
+            </div>
+          )}
+        </aside>
+      </div>
+      {d.cover && <div class="shot"><img src={d.cover} alt={`${d.title} screenshot`} width="1280" height="720" /></div>}
+      <article class="prose"><Content /></article>
+    </div>
+  </section>
 </Base>

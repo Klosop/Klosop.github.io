@@ -6,6 +6,7 @@ export const profile = {
   role: 'Sandboxes, simulations & tools',
   location: '',         // optional, e.g. 'Indonesia'; hidden when empty
   tagline: 'I make stuff. Mostly sandboxes and simulations where everything works the way it would in real life.',
+  subline: 'Simulations, games and tools built so every part does what it would in real life. Almost every project here runs right in your browser.',
   about: [
     "I love tech, and I have a love-hate relationship with software. What I like making most is sandboxes and simulations: things you can poke at, where the details hold up. If something has a mechanism, I want it to actually work: every switch, every step, every moving part.",
     "I'm drawn to worlds that run on rules instead of scripts, where systems overlap and things react to each other in ways nobody had to write by hand. That's what I chase, even in small projects. Below are finished tools, playable prototypes and a few experiments still in progress.",

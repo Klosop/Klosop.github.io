@@ -8,6 +8,15 @@ export const statusLabel: Record<string, string> = {
   'archived': 'Archived',
 };
 
+/** LED class per status: green shipped, amber in progress, signal prototype, dark paused. */
+export const statusLed: Record<string, string> = {
+  'shipped': 'on',
+  'in-progress': 'amber',
+  'prototype': 'sig',
+  'paused': '',
+  'archived': '',
+};
+
 export async function getProjects() {
   const all = await getCollection('projects', ({ data }) => !data.draft);
   return all.sort((a, b) =>
@@ -15,3 +24,6 @@ export async function getProjects() {
     b.data.order - a.data.order ||
     b.data.year - a.data.year);
 }
+
+/** Catalog number shown on each cartridge, stable by list position. */
+export const catalogNo = (i: number) => `KL-${String(i + 1).padStart(2, '0')}`;

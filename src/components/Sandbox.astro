@@ -1,0 +1,509 @@
+---
+import { TOOLS } from '../sandbox/materials';
+
+interface Props {
+  initialTool?: string;
+}
+
+const { initialTool = 'fire' } = Astro.props;
+---
+
+<div class="sb-root" data-sandbox-root data-initial-tool={initialTool}>
+  <div class="sb-header" aria-hidden="true">
+    <div class="sb-status">
+      <span class="sb-led"></span>
+      <span class="sb-title">CHAMBER 01 // ELEMENT SANDBOX</span>
+    </div>
+    <div class="sb-hints">
+      <span>DRAG TO DRAW</span>
+      <span class="sb-sep">/</span>
+      <span>R-CLICK ERASE</span>
+      <span class="sb-sep">/</span>
+      <span>KEYS 1–9</span>
+    </div>
+  </div>
+
+  <div class="sb-stage">
+    <canvas
+      class="sb-canvas"
+      data-sandbox-canvas
+      role="img"
+      aria-label="Interactive falling-sand physics sandbox spelling KLOSOP in wood and conductive metal that visitors can burn, melt, electrify, and watch regrow"
+    ></canvas>
+  </div>
+
+  <div class="sb-deck" role="toolbar" aria-label="Sandbox element tools">
+    <div class="sb-keys">
+      {TOOLS.map((tool) => (
+        <button
+          type="button"
+          class="sb-keycap"
+          data-tool={tool.id}
+          data-key={tool.key}
+          aria-pressed={tool.id === initialTool ? 'true' : 'false'}
+          title={`${tool.label} (${tool.key})`}
+          style={`--swatch: ${tool.swatch};`}
+        >
+          <span class="sb-key-top">
+            <span class="sb-key-num">{tool.key}</span>
+            <span class="sb-key-dot" aria-hidden="true"></span>
+          </span>
+          <span class="sb-key-label">{tool.label}</span>
+          <span class="sb-key-bar" aria-hidden="true"></span>
+        </button>
+      ))}
+    </div>
+
+    <div class="sb-utils">
+      <div class="sb-brush-group" role="group" aria-label="Brush size">
+        <span class="sb-util-label">BRUSH</span>
+        <div class="sb-brush-btns">
+          <button type="button" class="sb-mini-key" data-brush="2" aria-pressed="false" title="Small brush ([)">
+            <span class="sb-bdot sb-bdot-s" aria-hidden="true"></span>
+            <span class="sb-sr">Small</span>
+          </button>
+          <button type="button" class="sb-mini-key" data-brush="4" aria-pressed="true" title="Medium brush">
+            <span class="sb-bdot sb-bdot-m" aria-hidden="true"></span>
+            <span class="sb-sr">Medium</span>
+          </button>
+          <button type="button" class="sb-mini-key" data-brush="7" aria-pressed="false" title="Large brush (])">
+            <span class="sb-bdot sb-bdot-l" aria-hidden="true"></span>
+            <span class="sb-sr">Large</span>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="sb-keycap sb-reset-key" data-sandbox-reset title="Reset sandbox (R)">
+        <span class="sb-key-top">
+          <span class="sb-key-num">R</span>
+          <span class="sb-key-dot sb-reset-dot" aria-hidden="true"></span>
+        </span>
+        <span class="sb-key-label">RESET</span>
+        <span class="sb-key-bar" aria-hidden="true"></span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { mountSandbox, type SandboxHandle } from '../sandbox/index';
+
+  const mounted = new WeakMap<HTMLElement, { handle: SandboxHandle; cleanup: () => void }>();
+
+  function initRoot(root: HTMLElement) {
+    if (mounted.has(root)) return;
+    const canvas = root.querySelector<HTMLCanvasElement>('[data-sandbox-canvas]');
+    if (!canvas) return;
+
+    const handle = mountSandbox(canvas);
+    const toolBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tool]'));
+    const brushBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-brush]'));
+    const resetBtn = root.querySelector<HTMLButtonElement>('[data-sandbox-reset]');
+
+    const brushSizes = [2, 4, 7];
+    let brushIdx = 1;
+
+    const selectTool = (id: string, notifyEngine = true) => {
+      for (const btn of toolBtns) {
+        btn.setAttribute('aria-pressed', btn.dataset.tool === id ? 'true' : 'false');
+      }
+      if (notifyEngine) handle.setTool(id);
+    };
+
+    const selectBrush = (size: number, notifyEngine = true) => {
+      const idx = brushSizes.indexOf(size);
+      if (idx !== -1) brushIdx = idx;
+      for (const btn of brushBtns) {
+        btn.setAttribute('aria-pressed', Number(btn.dataset.brush) === size ? 'true' : 'false');
+      }
+      if (notifyEngine) handle.setBrush(size);
+    };
+
+    const initialTool = root.dataset.initialTool || 'fire';
+    selectTool(initialTool, false);
+    selectBrush(4, false);
+
+    const onToolClick = (e: Event) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const id = btn.dataset.tool;
+      if (id) selectTool(id, true);
+    };
+
+    const onBrushClick = (e: Event) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const size = Number(btn.dataset.brush);
+      if (!Number.isNaN(size)) selectBrush(size, true);
+    };
+
+    const onResetClick = () => {
+      handle.reset();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const byKey = toolBtns.find((b) => b.dataset.key === e.key);
+      if (byKey && byKey.dataset.tool) {
+        selectTool(byKey.dataset.tool, true);
+        return;
+      }
+      if (e.key === '[') {
+        brushIdx = Math.max(0, brushIdx - 1);
+        selectBrush(brushSizes[brushIdx], true);
+      } else if (e.key === ']') {
+        brushIdx = Math.min(brushSizes.length - 1, brushIdx + 1);
+        selectBrush(brushSizes[brushIdx], true);
+      } else if (e.key === 'r' || e.key === 'R') {
+        handle.reset();
+      }
+    };
+
+    toolBtns.forEach((b) => b.addEventListener('click', onToolClick));
+    brushBtns.forEach((b) => b.addEventListener('click', onBrushClick));
+    resetBtn?.addEventListener('click', onResetClick);
+    window.addEventListener('keydown', onKeyDown);
+
+    const cleanup = () => {
+      toolBtns.forEach((b) => b.removeEventListener('click', onToolClick));
+      brushBtns.forEach((b) => b.removeEventListener('click', onBrushClick));
+      resetBtn?.removeEventListener('click', onResetClick);
+      window.removeEventListener('keydown', onKeyDown);
+      handle.destroy();
+      mounted.delete(root);
+    };
+
+    mounted.set(root, { handle, cleanup });
+  }
+
+  function mountAll() {
+    document.querySelectorAll<HTMLElement>('[data-sandbox-root]').forEach(initRoot);
+  }
+
+  mountAll();
+  document.addEventListener('astro:page-load', mountAll);
+  document.addEventListener('astro:before-swap', () => {
+    document.querySelectorAll<HTMLElement>('[data-sandbox-root]').forEach((root) => {
+      mounted.get(root)?.cleanup();
+    });
+  });
+</script>
+
+<style>
+  .sb-root {
+    --sb-mono: var(--font-mono, ui-monospace, "JetBrains Mono", monospace);
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    background: var(--panel, #161513);
+    border: 1px solid var(--line, #2c2925);
+    border-radius: 6px;
+    overflow: hidden;
+    color: var(--ink, #ece6dc);
+    font-family: var(--sb-mono);
+    user-select: none;
+  }
+
+  .sb-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 12px;
+    background: var(--panel-2, #1d1b18);
+    border-bottom: 1px solid var(--line, #2c2925);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted, #8d867b);
+  }
+
+  .sb-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .sb-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok, #59d68a);
+    box-shadow: 0 0 8px var(--ok, #59d68a);
+    flex-shrink: 0;
+  }
+
+  .sb-title {
+    color: var(--ink, #ece6dc);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sb-hints {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .sb-sep {
+    opacity: 0.4;
+  }
+
+  .sb-stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: var(--bg, #0e0d0c);
+    overflow: hidden;
+  }
+
+  .sb-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  .sb-deck {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px 12px;
+    background: var(--panel, #161513);
+    border-top: 1px solid var(--line, #2c2925);
+  }
+
+  .sb-keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sb-keycap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 56px;
+    height: 48px;
+    padding: 6px 6px 7px;
+    background: linear-gradient(180deg, #24211d 0%, var(--panel-2, #1d1b18) 100%);
+    border: 1px solid var(--line, #2c2925);
+    border-radius: 5px;
+    color: var(--ink, #ece6dc);
+    font-family: var(--sb-mono);
+    cursor: pointer;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 3px 0 #090807;
+    transition:
+      transform 90ms ease,
+      box-shadow 90ms ease,
+      border-color 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .sb-keycap:hover {
+    transform: translateY(-1px);
+    border-color: #46413b;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 4px 0 #090807;
+  }
+
+  .sb-keycap:active,
+  .sb-keycap[aria-pressed='true'] {
+    transform: translateY(2px);
+    background: #141311;
+    border-color: var(--signal, #ff5a1f);
+    box-shadow:
+      inset 0 2px 5px rgba(0, 0, 0, 0.65),
+      0 1px 0 #090807;
+  }
+
+  .sb-keycap:focus-visible,
+  .sb-mini-key:focus-visible {
+    outline: 2px solid var(--signal, #ff5a1f);
+    outline-offset: 2px;
+  }
+
+  .sb-key-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .sb-key-num {
+    font-size: 9px;
+    line-height: 1;
+    color: var(--muted, #8d867b);
+  }
+
+  .sb-key-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--swatch, var(--muted, #8d867b));
+    box-shadow: 0 0 4px rgba(0, 0, 0, 0.6);
+  }
+
+  .sb-keycap[aria-pressed='true'] .sb-key-dot {
+    box-shadow: 0 0 7px var(--swatch, var(--signal, #ff5a1f));
+  }
+
+  .sb-key-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    text-align: left;
+  }
+
+  .sb-key-bar {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 2px;
+    height: 2px;
+    border-radius: 1px;
+    background: transparent;
+    transition: background-color 120ms ease;
+  }
+
+  .sb-keycap[aria-pressed='true'] .sb-key-bar {
+    background: var(--signal, #ff5a1f);
+  }
+
+  .sb-utils {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sb-brush-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sb-util-label {
+    font-size: 9px;
+    letter-spacing: 0.09em;
+    color: var(--muted, #8d867b);
+  }
+
+  .sb-brush-btns {
+    display: flex;
+    gap: 4px;
+  }
+
+  .sb-mini-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    background: var(--panel-2, #1d1b18);
+    border: 1px solid var(--line, #2c2925);
+    border-radius: 4px;
+    cursor: pointer;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 2px 0 #090807;
+    transition: transform 90ms ease, border-color 120ms ease;
+  }
+
+  .sb-mini-key:hover {
+    transform: translateY(-1px);
+    border-color: #46413b;
+  }
+
+  .sb-mini-key[aria-pressed='true'] {
+    transform: translateY(1px);
+    background: #141311;
+    border-color: var(--signal, #ff5a1f);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+  }
+
+  .sb-bdot {
+    border-radius: 50%;
+    background: var(--ink, #ece6dc);
+  }
+
+  .sb-mini-key[aria-pressed='true'] .sb-bdot {
+    background: var(--signal, #ff5a1f);
+  }
+
+  .sb-bdot-s { width: 4px; height: 4px; }
+  .sb-bdot-m { width: 7px; height: 7px; }
+  .sb-bdot-l { width: 11px; height: 11px; }
+
+  .sb-reset-key {
+    width: 56px;
+  }
+
+  .sb-reset-dot {
+    background: var(--warn, #ffb020);
+  }
+
+  .sb-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 720px) {
+    .sb-hints {
+      display: none;
+    }
+
+    .sb-stage {
+      aspect-ratio: 4 / 3;
+      max-height: 46vh;
+    }
+
+    .sb-deck {
+      padding: 8px;
+      gap: 8px;
+    }
+
+    .sb-keys {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      width: 100%;
+      gap: 5px;
+    }
+
+    .sb-keycap {
+      width: auto;
+      height: 40px;
+      padding: 4px 5px 5px;
+    }
+
+    .sb-key-label {
+      font-size: 9px;
+    }
+
+    .sb-utils {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .sb-reset-key {
+      width: 64px;
+    }
+  }
+</style>

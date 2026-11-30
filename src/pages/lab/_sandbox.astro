@@ -1,0 +1,150 @@
+---
+import Sandbox from '../../components/Sandbox.astro';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KLOSOP // Element Sandbox Lab</title>
+    <style>
+      :root {
+        --bg: #0e0d0c;
+        --panel: #161513;
+        --panel-2: #1d1b18;
+        --line: #2c2925;
+        --ink: #ece6dc;
+        --muted: #8d867b;
+        --signal: #ff5a1f;
+        --signal-ink: #140a05;
+        --ok: #59d68a;
+        --warn: #ffb020;
+        --font-mono: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        min-height: 100%;
+      }
+
+      main {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 20px 16px 40px;
+      }
+
+      .lab-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+        font-size: 12px;
+        color: var(--muted);
+        letter-spacing: 0.06em;
+      }
+
+      .lab-tag {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .lab-controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .lab-fps {
+        padding: 3px 8px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--panel);
+        color: var(--ok);
+        font-size: 11px;
+      }
+
+      .lab-mute {
+        padding: 4px 10px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--panel-2);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        cursor: pointer;
+      }
+
+      .lab-mute:hover {
+        border-color: var(--signal);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="lab-bar">
+        <span class="lab-tag">LAB // SANDBOX HERO HARNESS</span>
+        <div class="lab-controls">
+          <span class="lab-fps" id="lab-fps">-- FPS</span>
+          <button type="button" class="lab-mute" id="lab-mute">SOUND: ON</button>
+        </div>
+      </div>
+
+      <Sandbox />
+    </main>
+
+    <script>
+      // Lightweight FPS meter + global sound toggle test harness
+      const fpsEl = document.getElementById('lab-fps');
+      const muteBtn = document.getElementById('lab-mute');
+
+      let frames = 0;
+      let last = performance.now();
+      function measure(now: number) {
+        frames++;
+        if (now - last >= 500) {
+          const fps = Math.round((frames * 1000) / (now - last));
+          if (fpsEl) fpsEl.textContent = `${fps} FPS`;
+          frames = 0;
+          last = now;
+        }
+        requestAnimationFrame(measure);
+      }
+      requestAnimationFrame(measure);
+
+      let soundOn = true;
+      try {
+        soundOn = localStorage.getItem('klosop_sound') !== 'off';
+      } catch {
+        soundOn = true;
+      }
+      const syncMuteLabel = () => {
+        if (muteBtn) muteBtn.textContent = `SOUND: ${soundOn ? 'ON' : 'OFF'}`;
+      };
+      syncMuteLabel();
+
+      muteBtn?.addEventListener('click', () => {
+        soundOn = !soundOn;
+        try {
+          localStorage.setItem('klosop_sound', soundOn ? 'on' : 'off');
+        } catch {
+          // Ignore
+        }
+        window.dispatchEvent(new CustomEvent('klosop:sound', { detail: { on: soundOn } }));
+        syncMuteLabel();
+      });
+    </script>
+  </body>
+</html>

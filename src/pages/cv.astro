@@ -5,10 +5,11 @@ import { getProjects } from '../lib';
 const projects = (await getProjects()).slice(0, 4);
 ---
 <Base title="CV">
+<section><div class="wrap prose">
   <h1>{profile.name}</h1>
   <p class="muted">{[profile.role, profile.location, profile.email].filter(Boolean).join(" · ")}</p>
   <p class="no-print">
-    <button onclick="window.print()">Print / save as PDF</button>
+    <button class="key" type="button" onclick="window.print()">Print / save as PDF</button>
     {profile.cvPdf && <> · <a href={profile.cvPdf}>Download PDF</a></>}
   </p>
 
@@ -40,4 +41,5 @@ const projects = (await getProjects()).slice(0, 4);
       <p><strong>{e.title}</strong> — {e.org} <span class="muted">({e.start}–{e.end ?? 'Present'})</span>{e.note && <><br />{e.note}</>}</p>
     ))}
   </>}
+</div></section>
 </Base>

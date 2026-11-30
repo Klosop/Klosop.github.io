@@ -1,9 +1,11 @@
 ---
 import '../styles/global.css';
 import { profile } from '../data/profile';
-interface Props { title?: string; description?: string }
-const { title, description = profile.tagline } = Astro.props;
+interface Props { title?: string; description?: string; image?: string }
+const { title, description = profile.tagline, image = '/share.png' } = Astro.props;
 const pageTitle = title ? `${title} · ${profile.name}` : `${profile.name} — ${profile.role}`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL(image, Astro.site);
 ---
 <!doctype html>
 <html lang="en">
@@ -12,18 +14,47 @@ const pageTitle = title ? `${title} · ${profile.name}` : `${profile.name} — $
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#0e0d0c" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
   </head>
   <body>
-    <header class="site">
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="strip">
       <div class="wrap">
-        <a class="brand" href="/">{profile.name}</a>
-        <nav>
-          <a href="/#projects">Projects</a>
-          <!-- CV link hidden until there is a CV: <a href="/cv">CV</a> -->
+        <a class="brand" href="/" aria-label={`${profile.name}, home`}>
+          <span class="word">{profile.name.toUpperCase()}</span>
+          <span class="rev">REV {new Date().getFullYear()}.{String(new Date().getMonth() + 1).padStart(2, '0')}</span>
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="/#about"><span class="n">01</span>About</a>
+          <a href="/#work" class="keep"><span class="n">02</span>Work</a>
+          <a href="/#contact"><span class="n">03</span>Contact</a>
+          <button class="key" type="button" data-sound-toggle aria-pressed="true" aria-label="Interface sounds">
+            <span class="led on" aria-hidden="true"></span><span data-sound-label>SND ON</span>
+          </button>
         </nav>
       </div>
     </header>
-    <main><div class="wrap"><slot /></div></main>
-    <footer class="site"><div class="wrap">© {new Date().getFullYear()} {profile.name}</div></footer>
+    <main id="main"><slot /></main>
+    <footer class="foot">
+      <div class="wrap">
+        <span class="label">© {new Date().getFullYear()} {profile.name} · built on GitHub Pages</span>
+        <span class="label">Every demo runs in your browser</span>
+      </div>
+    </footer>
+    <script>
+      import { initUiSound } from '../scripts/ui-sound';
+      initUiSound();
+    </script>
   </body>
 </html>
