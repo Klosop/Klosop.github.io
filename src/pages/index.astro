@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Icon from '../components/Icon.astro';
 import Revolver from '../components/Revolver.astro';
+import MagazineContact from '../components/MagazineContact.astro';
 import { profile } from '../data/profile';
 import { getProjects, statusLabel, statusLed, coverSources, categoryCounts, slugify } from '../lib';
 
@@ -110,11 +111,14 @@ const filters = [
   <section id="contact" class="contact">
     <div class="wrap">
       <h2 class="big">{profile.email ? <a href={`mailto:${profile.email}`}>Send me something weird.</a> : 'Send me something weird.'}</h2>
-      <div class="keys">
-        {profile.email && <a class="key primary" href={`mailto:${profile.email}`}><Icon name="mail" />{profile.email}</a>}
-        {profile.links.map((l) => (
-          <a class="key" href={l.href} rel="me"><Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}</a>
-        ))}
+      <div class="contact-grid">
+        <div class="keys">
+          {profile.email && <a class="key primary" href={`mailto:${profile.email}`}><Icon name="mail" />{profile.email}</a>}
+          {profile.links.map((l) => (
+            <a class="key" href={l.href} rel="me"><Icon name={l.label.toLowerCase() === 'github' ? 'github' : 'external'} />{l.label}</a>
+          ))}
+        </div>
+        {profile.email && <MagazineContact email={profile.email} />}
       </div>
     </div>
   </section>

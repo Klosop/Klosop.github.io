@@ -1,0 +1,420 @@
+---
+---
+
+<div class="bt-box" data-bolt-top data-step="0">
+  <div class="bt-head">
+    <div class="bt-title-row">
+      <span class="bt-fig">FIG. 3 — CYCLE TO RETURN TO TOP</span>
+      <a class="bt-link" href="#main">Back to top ↑</a>
+    </div>
+    <div class="bt-steps-row">
+      <span class="bt-engraving" aria-hidden="true">
+        <span class="bt-st" data-st="1">LIFT</span> ·
+        <span class="bt-st" data-st="2">PULL</span> ·
+        <span class="bt-st" data-st="3">PUSH</span> ·
+        <span class="bt-st" data-st="4">LOCK</span>
+      </span>
+      <span class="bt-live" data-bolt-live aria-live="polite">Ready: lift bolt</span>
+    </div>
+  </div>
+
+  <div class="bt-stage">
+    <svg
+      class="bt-svg"
+      viewBox="0 0 420 88"
+      width="420"
+      height="88"
+      role="presentation"
+      aria-hidden="true"
+    >
+      <!-- Blueprint callout leaders (--second) -->
+      <g font-family="var(--font-mono)" font-size="9" fill="var(--second)">
+        <polyline points="108,34 94,13 18,13" fill="none" stroke="var(--second)" stroke-width="0.9" />
+        <circle cx="108" cy="34" r="1.8" />
+        <text x="18" y="10" letter-spacing="0.06em">COCKING PIECE</text>
+
+        <polyline points="266,24 278,12 346,12" fill="none" stroke="var(--second)" stroke-width="0.9" />
+        <circle cx="266" cy="24" r="1.8" />
+        <text x="350" y="15" letter-spacing="0.06em">RECEIVER</text>
+
+        <polyline points="184,72 204,80 288,80" fill="none" stroke="var(--second)" stroke-width="0.9" />
+        <circle cx="184" cy="72" r="1.8" />
+        <text x="292" y="83" letter-spacing="0.06em">BOLT HANDLE</text>
+      </g>
+
+      <!-- Static Barrel Tenon & Receiver -->
+      <g class="bt-receiver-geo">
+        <!-- Barrel stub (right) -->
+        <rect x="348" y="30" width="56" height="20" fill="var(--panel-2)" stroke="var(--ink)" stroke-width="1.5" />
+        <line x1="358" y1="30" x2="358" y2="50" stroke="var(--muted)" stroke-width="1" />
+        <!-- Rear tang -->
+        <path d="M 60 52 L 106 52 L 106 58 L 68 58 Q 60 58 60 52 Z" fill="var(--panel-2)" stroke="var(--ink)" stroke-width="1.3" />
+        <!-- Main cylindrical receiver with ejection port & handle notch -->
+        <path
+          d="M 106 24 L 348 24 L 348 56 L 194 56 L 194 45 L 176 45 L 176 56 L 106 56 Z"
+          fill="var(--panel-2)"
+          stroke="var(--ink)"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+        <!-- Ejection / loading port window -->
+        <rect x="218" y="24" width="84" height="16" rx="2" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.2" />
+        <!-- Horizontal raceway slot -->
+        <rect x="116" y="37" width="78" height="7" rx="3.5" fill="var(--bg)" stroke="var(--muted)" stroke-width="0.9" />
+        <!-- Vertical handle locking notch -->
+        <rect x="179" y="38" width="12" height="19" rx="3" fill="var(--bg)" stroke="var(--muted)" stroke-width="0.9" />
+      </g>
+
+      <!-- Sliding Bolt Carrier (translates -58px left on PULL) -->
+      <g class="bt-carrier" data-bolt-carrier>
+        <!-- Bolt body (visible through port and raceway) -->
+        <rect x="136" y="30" width="154" height="18" rx="2" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.4" />
+        <!-- Machined fluting lines -->
+        <line x1="196" y1="35" x2="282" y2="35" stroke="var(--muted)" stroke-width="1" />
+        <line x1="196" y1="43" x2="282" y2="43" stroke="var(--muted)" stroke-width="1" />
+        <!-- Cocking piece / bolt shroud at rear -->
+        <path
+          d="M 96 31 L 136 31 L 136 47 L 96 47 L 92 43 L 92 35 Z"
+          fill="var(--panel-2)"
+          stroke="var(--ink)"
+          stroke-width="1.4"
+          stroke-linejoin="round"
+        />
+        <line x1="104" y1="32" x2="104" y2="46" stroke="var(--muted)" stroke-width="1" />
+        <line x1="110" y1="32" x2="110" y2="46" stroke="var(--muted)" stroke-width="1" />
+        <!-- Cocked pin indicator (--signal) -->
+        <rect x="86" y="37" width="6" height="4" rx="1" fill="var(--signal)" />
+
+        <!-- Rotating Bolt Handle + Round Knob (rotates -60 deg around bolt axis 185,39) -->
+        <g class="bt-handle-vis">
+          <path
+            d="M 181 36 L 189 36 L 188 64 L 182 64 Z"
+            fill="var(--panel)"
+            stroke="var(--ink)"
+            stroke-width="1.4"
+            stroke-linejoin="round"
+          />
+          <circle cx="185" cy="67" r="7.5" fill="var(--ink)" stroke="var(--ink)" stroke-width="1.2" />
+          <circle cx="182.5" cy="64.5" r="2.2" fill="var(--panel)" opacity="0.4" />
+        </g>
+      </g>
+
+      <!-- Active step directional arrows (--signal) -->
+      <g class="bt-cue bt-cue-0" fill="none" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 204 66 Q 212 52 204 38" />
+        <polyline points="200,43 204,38 209,42" />
+      </g>
+      <g class="bt-cue bt-cue-1" fill="none" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="168" y1="68" x2="132" y2="68" />
+        <polyline points="138,63 132,68 138,73" />
+      </g>
+      <g class="bt-cue bt-cue-2" fill="none" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="132" y1="68" x2="168" y2="68" />
+        <polyline points="162,63 168,68 162,73" />
+      </g>
+      <g class="bt-cue bt-cue-3" fill="none" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 204 38 Q 212 52 204 66" />
+        <polyline points="200,61 204,66 209,62" />
+      </g>
+    </svg>
+
+    <!-- Accessible interactive hit target over the bolt handle (drag or Enter/Space) -->
+    <button
+      type="button"
+      class="bt-handle-btn"
+      data-bolt-handle
+      aria-label="Bolt action back to top. Step 1 of 4: Lift bolt handle."
+      title="Drag or press Enter/Space: Lift → Pull → Push → Lock"
+    >
+      <span class="bt-sr">Cycle bolt action</span>
+    </button>
+  </div>
+</div>
+
+<script>
+  import { mechAudio } from '../scripts/mech-audio';
+
+  const STEP_META = [
+    { next: 'Lift bolt handle (up)', live: 'Ready: lift bolt' },
+    { next: 'Pull bolt back (left)', live: 'Step 1/4: Bolt lifted — pull back' },
+    { next: 'Push bolt forward (right)', live: 'Step 2/4: Bolt pulled — push forward' },
+    { next: 'Lock bolt down', live: 'Step 3/4: Bolt forward — lock down' },
+  ];
+
+  function initBolt(root: HTMLElement) {
+    if (root.dataset.boltBound === '1') return;
+    root.dataset.boltBound = '1';
+
+    const handle = root.querySelector<HTMLButtonElement>('[data-bolt-handle]');
+    const live = root.querySelector<HTMLElement>('[data-bolt-live]');
+    if (!handle) return;
+
+    let step = 0; // 0 = locked, 1 = lifted, 2 = pulled, 3 = pushed
+    const reducedMotion = () =>
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const syncUi = (customMsg?: string) => {
+      root.dataset.step = String(step);
+      const meta = STEP_META[step] ?? STEP_META[0];
+      handle.setAttribute(
+        'aria-label',
+        `Bolt action back to top. Step ${step + 1} of 4: ${meta.next}.`
+      );
+      if (live) live.textContent = customMsg ?? meta.live;
+    };
+
+    const advanceStep = () => {
+      mechAudio.unlock();
+      if (step === 0) {
+        step = 1;
+        mechAudio.playBoltLift();
+        syncUi();
+      } else if (step === 1) {
+        step = 2;
+        mechAudio.playBoltPull();
+        syncUi();
+      } else if (step === 2) {
+        step = 3;
+        mechAudio.playBoltPush();
+        syncUi();
+      } else if (step === 3) {
+        step = 0;
+        mechAudio.playBoltLock();
+        syncUi('Bolt locked — returning to top');
+        window.scrollTo({ top: 0, behavior: reducedMotion() ? 'auto' : 'smooth' });
+        window.setTimeout(() => {
+          if (step === 0) syncUi();
+        }, 700);
+      }
+    };
+
+    // Directional pointer drag per step (or click / Enter / Space to advance)
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      mechAudio.unlock();
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      moved = false;
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 8) moved = true;
+
+      const TH = 22;
+      if (step === 0 && dy <= -TH) {
+        dragging = false;
+        advanceStep();
+      } else if (step === 1 && dx <= -TH) {
+        dragging = false;
+        advanceStep();
+      } else if (step === 2 && dx >= TH) {
+        dragging = false;
+        advanceStep();
+      } else if (step === 3 && dy >= TH) {
+        dragging = false;
+        advanceStep();
+      }
+    });
+
+    const endDrag = (e: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+      } catch {}
+    };
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+
+    handle.addEventListener('click', () => {
+      if (moved) {
+        moved = false;
+        return;
+      }
+      advanceStep();
+    });
+
+    syncUi();
+  }
+
+  function mountAll() {
+    document.querySelectorAll<HTMLElement>('[data-bolt-top]').forEach(initBolt);
+  }
+  mountAll();
+  document.addEventListener('astro:page-load', mountAll);
+</script>
+
+<style>
+  .bt-box {
+    width: 100%;
+    max-width: 440px;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-card);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-family: var(--font-mono);
+    color: var(--ink);
+    box-shadow:
+      0 6px 18px rgb(var(--shadow) / 0.1),
+      0 1px 3px rgb(var(--shadow) / 0.08);
+    user-select: none;
+  }
+
+  .bt-head {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .bt-title-row,
+  .bt-steps-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .bt-fig {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--ink);
+  }
+
+  .bt-link {
+    color: var(--second);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .bt-engraving {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+  }
+
+  .bt-live {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.03em;
+  }
+
+  .bt-st {
+    transition: color 120ms ease;
+  }
+
+  .bt-box[data-step='1'] .bt-st[data-st='1'],
+  .bt-box[data-step='2'] .bt-st[data-st='1'],
+  .bt-box[data-step='2'] .bt-st[data-st='2'],
+  .bt-box[data-step='3'] .bt-st[data-st='1'],
+  .bt-box[data-step='3'] .bt-st[data-st='2'],
+  .bt-box[data-step='3'] .bt-st[data-st='3'] {
+    color: var(--ok);
+  }
+
+  .bt-box[data-step='0'] .bt-st[data-st='1'],
+  .bt-box[data-step='1'] .bt-st[data-st='2'],
+  .bt-box[data-step='2'] .bt-st[data-st='3'],
+  .bt-box[data-step='3'] .bt-st[data-st='4'] {
+    color: var(--signal);
+  }
+
+  .bt-stage {
+    position: relative;
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+  }
+
+  .bt-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .bt-carrier {
+    transition: transform 170ms var(--ease);
+  }
+
+  .bt-box[data-step='2'] .bt-carrier {
+    transform: translateX(-58px);
+  }
+
+  .bt-handle-vis {
+    transform-origin: 185px 39px;
+    transform: rotate(0deg);
+    transition: transform 150ms var(--ease);
+  }
+
+  .bt-box[data-step='1'] .bt-handle-vis,
+  .bt-box[data-step='2'] .bt-handle-vis,
+  .bt-box[data-step='3'] .bt-handle-vis {
+    transform: rotate(-62deg);
+  }
+
+  .bt-cue {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .bt-box[data-step='0'] .bt-cue-0,
+  .bt-box[data-step='1'] .bt-cue-1,
+  .bt-box[data-step='2'] .bt-cue-2,
+  .bt-box[data-step='3'] .bt-cue-3 {
+    opacity: 1;
+  }
+
+  .bt-handle-btn {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .bt-handle-btn:active {
+    cursor: grabbing;
+  }
+
+  .bt-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bt-carrier,
+    .bt-handle-vis {
+      transition: none !important;
+    }
+  }
+</style>

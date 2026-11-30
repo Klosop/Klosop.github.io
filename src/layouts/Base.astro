@@ -2,6 +2,7 @@
 import '../styles/global.css';
 import Shifter from '../components/Shifter.astro';
 import FireSelector from '../components/FireSelector.astro';
+import BoltToTop from '../components/BoltToTop.astro';
 import { profile } from '../data/profile';
 interface Props { title?: string; description?: string; image?: string }
 const { title, description = profile.tagline, image = '/share.png' } = Astro.props;
@@ -49,6 +50,7 @@ const fonts = 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..1
       </div>
     </header>
     <main id="main"><slot /></main>
+    <div class="wrap bolt-row"><BoltToTop /></div>
     <Shifter />
     <footer class="foot">
       <div class="wrap">

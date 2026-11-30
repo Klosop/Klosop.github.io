@@ -1,0 +1,696 @@
+---
+interface Props {
+  email: string;
+}
+
+const { email } = Astro.props;
+---
+
+<div class="mag-box" data-mag-contact data-email={email} data-state="empty">
+  <div class="mag-head">
+    <div class="mag-title-row">
+      <span class="mag-fig">FIG. 2 — LOAD &amp; RACK TO COPY EMAIL</span>
+      <a class="mag-mailto" href={`mailto:${email}`}>{email}</a>
+    </div>
+    <div class="mag-status">
+      <span class="mag-led" aria-hidden="true"></span>
+      <span class="mag-readout" data-mag-readout aria-live="polite">EMPTY · SEAT MAGAZINE TO LOAD</span>
+    </div>
+  </div>
+
+  <div class="mag-stage" data-mag-stage>
+    <svg
+      class="mag-svg"
+      viewBox="0 0 490 196"
+      width="490"
+      height="196"
+      role="presentation"
+      aria-hidden="true"
+    >
+      <defs>
+        <pattern id="mc-grip-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted)" stroke-width="0.7" opacity="0.45" />
+        </pattern>
+      </defs>
+
+      <!-- Blueprint callout leader lines (--second) -->
+      <g class="mc-callouts" font-family="var(--font-mono)" font-size="9.5" fill="var(--second)">
+        <!-- EJECTION PORT -->
+        <polyline points="236,27 248,11 312,11" fill="none" stroke="var(--second)" stroke-width="0.9" />
+        <circle cx="236" cy="27" r="2" />
+        <text x="316" y="14" letter-spacing="0.06em">EJECTION PORT</text>
+
+        <!-- SLIDE -->
+        <polyline points="124,29 112,13 62,13" fill="none" stroke="var(--second)" stroke-width="0.9" />
+        <circle cx="124" cy="29" r="2" />
+        <text x="20" y="16" letter-spacing="0.06em">SLIDE</text>
+
+        <!-- MAG CATCH -->
+        <polyline points="196,82 222,126 286,126" fill="none" stroke="var(--second)" stroke-width="0.9" />
+        <circle cx="196" cy="82" r="2" />
+        <text x="290" y="129" letter-spacing="0.06em">MAG CATCH</text>
+      </g>
+
+      <!-- Magazine Assembly (angled at grip rake, draggable up into magwell) -->
+      <g class="mc-mag-group" data-mag-unit>
+        <!-- Brass top round peeking through feed lips -->
+        <path
+          d="M 118 124 L 150 124 Q 159 127 150 131 L 118 131 Z"
+          fill="#c9a24a"
+          stroke="#7d5e1e"
+          stroke-width="1"
+        />
+        <line x1="123" y1="124" x2="123" y2="131" stroke="#7d5e1e" stroke-width="0.9" />
+        <!-- Follower lip -->
+        <path d="M 112 131 L 160 131 L 156 136 L 114 136 Z" fill="var(--panel-2)" stroke="var(--ink)" stroke-width="1.2" />
+        <!-- Magazine steel body -->
+        <polygon
+          points="112,132 160,132 147,184 99,184"
+          fill="var(--panel)"
+          stroke="var(--ink)"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+        <!-- Witness-hole strip -->
+        <g fill="var(--bg)" stroke="var(--muted)" stroke-width="0.9">
+          <circle cx="146" cy="142" r="2" />
+          <circle cx="143" cy="153" r="2" />
+          <circle cx="140" cy="164" r="2" />
+          <circle cx="137" cy="175" r="2" />
+        </g>
+        <!-- Tape label with email (tucks inside grip when seated) -->
+        <g class="mc-tape" transform="translate(128 158) rotate(-14)">
+          <rect x="-52" y="-9" width="104" height="18" rx="2" fill="var(--bg)" stroke="var(--line-2)" stroke-width="1" stroke-dasharray="2.5 2" />
+          <text
+            x="0"
+            y="3.5"
+            text-anchor="middle"
+            font-family="var(--font-mono)"
+            font-size="8.2"
+            font-weight="600"
+            fill="var(--ink)"
+          >{email}</text>
+        </g>
+        <!-- Baseplate -->
+        <polygon
+          points="95,183 150,183 148,191 93,191"
+          fill="var(--panel-2)"
+          stroke="var(--ink)"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+      </g>
+
+      <!-- Pistol Receiver + Slide Group (bumps upward when mag seats) -->
+      <g class="mc-receiver" data-mag-receiver>
+        <!-- Static Barrel & Chamber Hood (revealed when slide racks back) -->
+        <g class="mc-barrel">
+          <rect x="208" y="34" width="142" height="16" rx="1" fill="var(--panel-2)" stroke="var(--muted)" stroke-width="1" />
+          <rect x="208" y="31" width="46" height="19" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.1" />
+          <line x1="254" y1="34" x2="254" y2="50" stroke="var(--muted)" stroke-width="1" />
+        </g>
+
+        <!-- Ejected brass casing -->
+        <g class="mc-casing" data-mag-casing>
+          <rect x="224" y="31" width="13" height="6" rx="1" fill="#c9a24a" stroke="#7d5e1e" stroke-width="1" />
+          <line x1="227" y1="31" x2="227" y2="37" stroke="#7d5e1e" stroke-width="1" />
+        </g>
+
+        <!-- Draggable Slide (moves -74px left = ~30% of 246px length) -->
+        <g class="mc-slide" data-mag-slide>
+          <!-- Rear sight -->
+          <polygon points="104,26 116,26 118,21 106,21" fill="var(--ink)" />
+          <!-- Front sight -->
+          <rect x="331" y="21" width="7" height="5" fill="var(--ink)" />
+          <!-- Main slide profile with ejection port cutout -->
+          <path
+            d="M 100 26 L 210 26 L 210 41 L 254 41 L 254 26 L 344 26 L 348 31 L 348 56 L 98 56 L 98 30 Z"
+            fill="var(--panel)"
+            stroke="var(--ink)"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+          />
+          <!-- Internal slide bevel line -->
+          <line x1="100" y1="33" x2="210" y2="33" stroke="var(--muted)" stroke-width="0.9" />
+          <line x1="254" y1="33" x2="346" y2="33" stroke="var(--muted)" stroke-width="0.9" />
+          <!-- Rear serrations -->
+          <g stroke="var(--muted)" stroke-width="1.1">
+            <line x1="112" y1="35" x2="109" y2="53" />
+            <line x1="118" y1="35" x2="115" y2="53" />
+            <line x1="124" y1="35" x2="121" y2="53" />
+            <line x1="130" y1="35" x2="127" y2="53" />
+            <line x1="136" y1="35" x2="133" y2="53" />
+            <line x1="142" y1="35" x2="139" y2="53" />
+          </g>
+          <!-- Front serrations -->
+          <g stroke="var(--muted)" stroke-width="1.1">
+            <line x1="298" y1="35" x2="295" y2="53" />
+            <line x1="304" y1="35" x2="301" y2="53" />
+            <line x1="310" y1="35" x2="307" y2="53" />
+            <line x1="316" y1="35" x2="313" y2="53" />
+          </g>
+          <!-- Extractor detail -->
+          <rect x="193" y="37" width="16" height="4" rx="1" fill="var(--panel-2)" stroke="var(--muted)" stroke-width="0.9" />
+        </g>
+
+        <!-- Static Frame, Dust Cover, Trigger Guard, Trigger & Grip -->
+        <g class="mc-frame">
+          <!-- Frame & angled grip silhouette -->
+          <path
+            d="M 96 56 L 344 56 L 344 68 L 336 72 L 266 72 L 262 96 Q 260 104 250 104 L 204 104 Q 196 104 194 96 L 190 78 L 178 134 L 116 134 L 130 74 Q 112 72 102 66 L 92 64 Q 90 59 96 56 Z"
+            fill="var(--panel-2)"
+            stroke="var(--ink)"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+          />
+          <!-- Picatinny rail notches under dust cover -->
+          <path d="M 282 72 L 282 68 L 290 68 L 290 72 M 302 72 L 302 68 L 310 68 L 310 72 M 322 72 L 322 68 L 330 68 L 330 72" fill="none" stroke="var(--muted)" stroke-width="1" />
+          <!-- Trigger guard inner cutout -->
+          <path
+            d="M 200 72 L 254 72 L 251 93 Q 250 97 244 97 L 208 97 Q 202 97 201 91 Z"
+            fill="var(--bg)"
+            stroke="var(--ink)"
+            stroke-width="1.2"
+          />
+          <!-- Curved trigger -->
+          <path
+            d="M 225 72 Q 218 84 227 93"
+            fill="none"
+            stroke="var(--ink)"
+            stroke-width="2.6"
+            stroke-linecap="round"
+          />
+          <!-- Grip texture panel (hatched) -->
+          <polygon
+            points="135,80 180,80 169,126 124,126"
+            fill="url(#mc-grip-hatch)"
+            stroke="var(--muted)"
+            stroke-width="0.9"
+          />
+          <!-- Slide stop lever -->
+          <path d="M 164 60 L 202 60 L 202 65 L 174 65 L 164 63 Z" fill="var(--panel)" stroke="var(--ink)" stroke-width="1" />
+          <!-- Takedown pin -->
+          <circle cx="242" cy="63" r="2.6" fill="var(--panel)" stroke="var(--muted)" stroke-width="1" />
+          <!-- Mag release button + seated LED -->
+          <circle class="mc-catch-btn" cx="194" cy="81" r="4.5" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.2" />
+          <circle class="mc-catch-led" cx="194" cy="81" r="2" />
+        </g>
+      </g>
+
+      <!-- Safety-red directional travel cues (--signal): only active next step shown -->
+      <g class="mc-cue mc-cue-mag" fill="none" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="78" y1="156" x2="86" y2="124" />
+        <polyline points="80,129 86,124 89,131" />
+      </g>
+      <g class="mc-cue mc-cue-slide" fill="none" stroke="var(--signal)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="88" y1="41" x2="54" y2="41" />
+        <polyline points="60,36 54,41 60,46" />
+      </g>
+    </svg>
+  </div>
+
+  <div class="mag-controls" role="group" aria-label="Magazine contact controls">
+    <button type="button" class="mag-btn" data-mag-seat>Seat magazine</button>
+    <button type="button" class="mag-btn" data-mag-rack disabled>Rack slide</button>
+    <button type="button" class="mag-btn mag-btn-sub" data-mag-drop disabled>Drop mag</button>
+  </div>
+</div>
+
+<script>
+  import { mechAudio } from '../scripts/mech-audio';
+
+  async function copyEmail(email: string): Promise<boolean> {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(email);
+        return true;
+      }
+    } catch {
+      // Fall through to execCommand fallback
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = email;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function initMag(root: HTMLElement) {
+    if (root.dataset.magBound === '1') return;
+    root.dataset.magBound = '1';
+
+    const email = root.dataset.email || '';
+    const readout = root.querySelector<HTMLElement>('[data-mag-readout]');
+    const receiver = root.querySelector<SVGGElement>('[data-mag-receiver]');
+    const slide = root.querySelector<SVGGElement>('[data-mag-slide]');
+    const magUnit = root.querySelector<SVGGElement>('[data-mag-unit]');
+    const casing = root.querySelector<SVGGElement>('[data-mag-casing]');
+    const seatBtn = root.querySelector<HTMLButtonElement>('[data-mag-seat]');
+    const rackBtn = root.querySelector<HTMLButtonElement>('[data-mag-rack]');
+    const dropBtn = root.querySelector<HTMLButtonElement>('[data-mag-drop]');
+
+    if (!slide || !magUnit) return;
+
+    let state: 'empty' | 'seated' | 'chambered' = 'empty';
+    const reducedMotion = () =>
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const setReadout = (text: string) => {
+      if (readout) readout.textContent = text;
+    };
+
+    const syncButtons = () => {
+      root.dataset.state = state;
+      if (seatBtn) seatBtn.disabled = state !== 'empty';
+      if (rackBtn) rackBtn.disabled = state === 'empty';
+      if (dropBtn) dropBtn.disabled = state === 'empty';
+    };
+
+    const seatMagazine = () => {
+      mechAudio.unlock();
+      if (state !== 'empty') return;
+      state = 'seated';
+      magUnit.style.transform = '';
+      syncButtons();
+      mechAudio.playMagSeat();
+      setReadout('SEATED · RACK SLIDE TO COPY EMAIL');
+
+      if (!reducedMotion() && receiver) {
+        receiver.classList.remove('is-bump');
+        void receiver.getBoundingClientRect();
+        receiver.classList.add('is-bump');
+      }
+    };
+
+    const dropMagazine = () => {
+      mechAudio.unlock();
+      if (state === 'empty') return;
+      state = 'empty';
+      magUnit.style.transform = '';
+      slide.style.transform = '';
+      syncButtons();
+      mechAudio.playMagDrop();
+      setReadout('MAG DROPPED · SEAT MAGAZINE TO LOAD');
+    };
+
+    const chamberAndCopy = async () => {
+      mechAudio.unlock();
+      if (state === 'empty') {
+        setReadout('SEAT MAGAZINE FIRST');
+        return;
+      }
+
+      if (!reducedMotion()) {
+        slide.classList.remove('is-racking');
+        void slide.getBoundingClientRect();
+        slide.classList.add('is-racking');
+      }
+
+      mechAudio.playSlideBack();
+      window.setTimeout(() => {
+        mechAudio.playSlideForward();
+        mechAudio.playCasingTinkle();
+      }, 115);
+
+      if (!reducedMotion() && casing) {
+        casing.classList.remove('is-eject');
+        void casing.getBoundingClientRect();
+        casing.classList.add('is-eject');
+      }
+
+      state = 'chambered';
+      syncButtons();
+      const copied = await copyEmail(email);
+      setReadout(copied ? `Copied: ${email}` : `Chambered: ${email}`);
+    };
+
+    // Magazine drag up along grip angle into magwell (or click)
+    let magDragging = false;
+    let magStartY = 0;
+    let magDeltaY = 0;
+    const MAG_TRAVEL = 42;
+
+    magUnit.addEventListener('pointerdown', (e) => {
+      if (state !== 'empty' || e.button !== 0) return;
+      e.preventDefault();
+      mechAudio.unlock();
+      magDragging = true;
+      magStartY = e.clientY;
+      magDeltaY = 0;
+      magUnit.classList.add('is-dragging');
+      try { magUnit.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    magUnit.addEventListener('pointermove', (e) => {
+      if (!magDragging) return;
+      const dy = Math.max(-MAG_TRAVEL, Math.min(0, e.clientY - magStartY));
+      magDeltaY = dy;
+      const dx = -dy * 0.25; // follow ~14deg grip rake
+      magUnit.style.transform = `translate(${dx}px, ${dy}px)`;
+    });
+
+    const endMagDrag = (e: PointerEvent) => {
+      if (!magDragging) return;
+      magDragging = false;
+      magUnit.classList.remove('is-dragging');
+      try {
+        if (magUnit.hasPointerCapture(e.pointerId)) magUnit.releasePointerCapture(e.pointerId);
+      } catch {}
+      if (Math.abs(magDeltaY) < 6 || magDeltaY <= -MAG_TRAVEL * 0.55) {
+        seatMagazine();
+      } else {
+        magUnit.style.transform = '';
+      }
+    };
+    magUnit.addEventListener('pointerup', endMagDrag);
+    magUnit.addEventListener('pointercancel', endMagDrag);
+
+    // Slide horizontal drag-back (~30% of slide length = 72px) & release (or click)
+    let slideDragging = false;
+    let slideStartX = 0;
+    let slideDeltaX = 0;
+    const SLIDE_TRAVEL = 72;
+
+    slide.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      mechAudio.unlock();
+      if (state === 'empty') {
+        setReadout('SEAT MAGAZINE FIRST');
+        return;
+      }
+      slideDragging = true;
+      slideStartX = e.clientX;
+      slideDeltaX = 0;
+      slide.classList.add('is-dragging');
+      try { slide.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    slide.addEventListener('pointermove', (e) => {
+      if (!slideDragging) return;
+      const dx = Math.max(-SLIDE_TRAVEL, Math.min(0, e.clientX - slideStartX));
+      slideDeltaX = dx;
+      slide.style.transform = `translateX(${dx}px)`;
+    });
+
+    const endSlideDrag = (e: PointerEvent) => {
+      if (!slideDragging) return;
+      slideDragging = false;
+      slide.classList.remove('is-dragging');
+      slide.style.transform = '';
+      try {
+        if (slide.hasPointerCapture(e.pointerId)) slide.releasePointerCapture(e.pointerId);
+      } catch {}
+      if (Math.abs(slideDeltaX) < 6 || slideDeltaX <= -SLIDE_TRAVEL * 0.55) {
+        void chamberAndCopy();
+      }
+    };
+    slide.addEventListener('pointerup', endSlideDrag);
+    slide.addEventListener('pointercancel', endSlideDrag);
+
+    seatBtn?.addEventListener('click', seatMagazine);
+    rackBtn?.addEventListener('click', () => void chamberAndCopy());
+    dropBtn?.addEventListener('click', dropMagazine);
+
+    syncButtons();
+  }
+
+  function mountAll() {
+    document.querySelectorAll<HTMLElement>('[data-mag-contact]').forEach(initMag);
+  }
+  mountAll();
+  document.addEventListener('astro:page-load', mountAll);
+</script>
+
+<style>
+  .mag-box {
+    width: 100%;
+    max-width: 520px;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-card);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-family: var(--font-mono);
+    color: var(--ink);
+    box-shadow:
+      0 8px 22px rgb(var(--shadow) / 0.1),
+      0 1px 3px rgb(var(--shadow) / 0.08);
+    user-select: none;
+  }
+
+  .mag-head {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .mag-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mag-fig {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--ink);
+  }
+
+  .mag-mailto {
+    color: var(--second);
+    font-weight: 600;
+    font-size: 12px;
+    text-decoration: underline;
+    user-select: text;
+  }
+
+  .mag-status {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    min-width: 0;
+  }
+
+  .mag-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--line-2);
+    flex-shrink: 0;
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .mag-box[data-state='seated'] .mag-led {
+    background: var(--ok);
+    box-shadow: 0 0 7px var(--ok);
+  }
+
+  .mag-box[data-state='chambered'] .mag-led {
+    background: var(--signal);
+    box-shadow: 0 0 8px var(--signal);
+  }
+
+  .mag-readout {
+    color: var(--muted);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mag-box[data-state='chambered'] .mag-readout {
+    color: var(--signal);
+  }
+
+  .mag-stage {
+    position: relative;
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+  }
+
+  .mag-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .mc-mag-group {
+    cursor: grab;
+    touch-action: none;
+    transition: transform 200ms var(--ease);
+  }
+
+  .mc-mag-group.is-dragging {
+    cursor: grabbing;
+    transition: none;
+  }
+
+  /* Seated inside the angled grip magwell: baseplate sits flush at bottom of grip */
+  .mag-box[data-state='seated'] .mc-mag-group,
+  .mag-box[data-state='chambered'] .mc-mag-group {
+    transform: translate(15px, -50px);
+    cursor: default;
+  }
+
+  .mc-tape {
+    transition: opacity 140ms ease;
+  }
+
+  .mag-box[data-state='seated'] .mc-tape,
+  .mag-box[data-state='chambered'] .mc-tape {
+    opacity: 0;
+  }
+
+  .mc-receiver.is-bump {
+    animation: mc-bump 140ms var(--ease);
+  }
+
+  @keyframes mc-bump {
+    0% { transform: translateY(0); }
+    45% { transform: translateY(-4px); }
+    100% { transform: translateY(0); }
+  }
+
+  .mc-slide {
+    cursor: grab;
+    touch-action: none;
+    transition: transform 140ms var(--ease);
+  }
+
+  .mc-slide.is-dragging {
+    cursor: grabbing;
+    transition: none;
+  }
+
+  /* Real ~30% travel (-72px) opening the ejection port */
+  .mc-slide.is-racking {
+    animation: mc-rack 220ms var(--ease);
+  }
+
+  @keyframes mc-rack {
+    0% { transform: translateX(0); }
+    46% { transform: translateX(-72px); }
+    100% { transform: translateX(0); }
+  }
+
+  .mc-catch-led {
+    fill: var(--line-2);
+    transition: fill 140ms ease;
+  }
+
+  .mag-box[data-state='seated'] .mc-catch-led,
+  .mag-box[data-state='chambered'] .mc-catch-led {
+    fill: var(--ok);
+  }
+
+  .mc-casing {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    pointer-events: none;
+  }
+
+  .mc-casing.is-eject {
+    animation: mc-casing-arc 460ms ease-out;
+  }
+
+  @keyframes mc-casing-arc {
+    0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+    40% { opacity: 1; transform: translate(-28px, -24px) rotate(-155deg); }
+    100% { opacity: 0; transform: translate(-58px, 14px) rotate(-320deg); }
+  }
+
+  /* Safety-red directional arrows: show only the active next step */
+  .mc-cue {
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+
+  .mag-box[data-state='empty'] .mc-cue-mag {
+    opacity: 1;
+  }
+
+  .mag-box[data-state='seated'] .mc-cue-slide {
+    opacity: 1;
+  }
+
+  .mag-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .mag-btn {
+    min-height: 36px;
+    padding: 0 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgb(var(--shadow) / 0.08);
+    transition: transform 90ms ease, border-color 120ms ease, opacity 120ms ease;
+  }
+
+  .mag-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: var(--ink);
+  }
+
+  .mag-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .mag-btn-sub {
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mc-mag-group,
+    .mc-slide,
+    .mc-receiver,
+    .mc-casing {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+
+  @media (max-width: 720px), (pointer: coarse) {
+    .mag-btn {
+      min-height: 44px;
+      min-width: 44px;
+      flex: 1 1 auto;
+    }
+    .mag-btn-sub {
+      margin-left: 0;
+    }
+  }
+</style>

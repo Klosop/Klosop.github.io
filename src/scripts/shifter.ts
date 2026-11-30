@@ -760,14 +760,14 @@ export function initShifter(root: HTMLElement): () => void {
       return;
     }
 
+    // Reading line: the engaged gear is the last section whose top has passed 35% of the
+    // viewport. (Visible-ratio picking failed for tall sections like Work, whose ratio stays
+    // small, so About and Contact never won.)
+    const line = window.innerHeight * 0.35;
     let bestGear: GearId | null = null;
-    let bestRatio = 0;
-    for (const [g, r] of visibleRatios.entries()) {
-      if (r > bestRatio) {
-        bestRatio = r;
-        bestGear = g;
-      }
-    }
+    document.querySelectorAll<HTMLElement>('[data-shifter-section]').forEach((el) => {
+      if (el.getBoundingClientRect().top <= line) bestGear = el.dataset.shifterSection as GearId;
+    });
     if (bestGear && bestGear !== currentGear) {
       shiftToGear(bestGear, { navigate: false, sound: false, animate: true });
     }

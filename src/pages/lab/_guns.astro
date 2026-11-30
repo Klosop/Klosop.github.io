@@ -1,0 +1,24 @@
+---
+import Base from '../../layouts/Base.astro';
+import MagazineContact from '../../components/MagazineContact.astro';
+import BoltToTop from '../../components/BoltToTop.astro';
+---
+
+<Base title="Mechanisms Lab">
+  <section class="wrap" style="padding: 32px 0 80px; display: flex; flex-direction: column; gap: 36px;">
+    <div>
+      <p class="meta">LAB // OPERATING MECHANISMS</p>
+      <h1 style="font-family: var(--font-display); margin: 8px 0 16px;">Magazine Contact</h1>
+      <MagazineContact email="klosop@example.com" />
+    </div>
+
+    <div style="height: 110vh; border-left: 1px dashed var(--line-2); padding-left: 16px; color: var(--muted); font-family: var(--font-mono); font-size: 12px;">
+      Scroll spacer for Bolt-Action Back to Top verification…
+    </div>
+
+    <div>
+      <h2 style="font-family: var(--font-display); margin: 0 0 12px;">Bolt-Action Back to Top</h2>
+      <BoltToTop />
+    </div>
+  </section>
+</Base>

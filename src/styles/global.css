@@ -262,9 +262,12 @@ h2.title {
 }
 .contact h2.big a:hover { text-decoration-thickness: .12em; color: var(--signal); }
 
+.contact-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(20px, 4vw, 56px); align-items: center; }
+.bolt-row { display: flex; justify-content: flex-start; padding-top: 8px; padding-bottom: clamp(32px, 5vw, 56px); }
+
 /* ---------- footer ---------- */
 .foot { border-top: 1px solid var(--line); padding: 24px 0 40px; }
-.foot .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.foot .wrap { display: flex; justify-content: flex-start; gap: 8px 32px; flex-wrap: wrap; }
 
 /* ---------- project page ---------- */
 .back { margin-bottom: 32px; }
@@ -326,6 +329,7 @@ h2.title {
   .intro, .about { grid-template-columns: 1fr; }
   .bays { grid-template-columns: 1fr; }
   .filterbar { flex-direction: column; align-items: flex-start; }
+  .contact-grid { grid-template-columns: 1fr; }
   .nav { display: none; }
   .row { grid-template-columns: 1fr 24px; }
   .row .thumb { display: none; }
