@@ -1,5 +1,7 @@
-import { MAT, type MaterialId, type ToolId, TOOL_BY_ID } from './materials';
+import { AgentRegistry, type SimCellQuery } from './agents';
+import { LifeSystem, type CreatureKind } from './life';
 import { buildLogoLayout, type LogoLayout } from './logo';
+import { MAT, type MaterialId, type ToolId, TOOL_BY_ID } from './materials';
 
 export interface StepEvents {
   fire: number;
@@ -7,9 +9,39 @@ export interface StepEvents {
   steam: number;
   plant: number;
   regrow: number;
+  boom: number;
+  pop: number;
+  sizzle: number;
+  thunderDelayMs: number; // > 0 when a thunderstrike occurred this step
 }
 
-export class SandboxSim {
+export interface LightningBranch {
+  points: [number, number][];
+  level: number; // 1 = primary branch, 2 = sub-branch, 3 = short tap
+}
+
+export interface LightningBolt {
+  startX: number;
+  targetX: number;
+  targetY: number;
+  trunk: [number, number][];
+  branches: LightningBranch[];
+  life: number;
+  maxLife: number;
+}
+
+export interface Shockwave {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+}
+
+const MAX_DEBRIS = 720;
+
+export class SandboxSim implements SimCellQuery {
   public readonly width: number;
   public readonly height: number;
   public readonly size: number;
@@ -20,11 +52,33 @@ export class SandboxSim {
   public readonly variant: Uint8Array;
   public readonly charge: Uint8Array;
   public readonly regrowFlash: Uint8Array;
+  public readonly scorch: Uint8Array;
+
+  // Ballistic flying debris pool (zero-GC typed arrays)
+  public readonly dX = new Float32Array(MAX_DEBRIS);
+  public readonly dY = new Float32Array(MAX_DEBRIS);
+  public readonly dVx = new Float32Array(MAX_DEBRIS);
+  public readonly dVy = new Float32Array(MAX_DEBRIS);
+  public readonly dMat = new Uint8Array(MAX_DEBRIS);
+  public readonly dLife = new Uint8Array(MAX_DEBRIS);
+  public debrisCount = 0;
+
+  // Active branching lightning bolts, shockwave rings + visual flash/shake state
+  public readonly bolts: LightningBolt[] = [];
+  public readonly shockwaves: Shockwave[] = [];
+  public skyFlash = 0;
+  public blastFlash = 0;
+  public shake = 0;
+
+  // Phase B creature / non-grid agent registry
+  public readonly agents = new AgentRegistry();
+  public readonly lifeSystem: LifeSystem;
 
   private readonly updated: Uint8Array;
   private readonly regrow: Uint16Array;
   private readonly condQueue: Int32Array;
   public readonly logo: LogoLayout;
+  public logoEnabled: boolean;
 
   public tick = 0;
   private rngState = 0x9e3779b9;
@@ -37,12 +91,17 @@ export class SandboxSim {
     steam: 0,
     plant: 0,
     regrow: 0,
+    boom: 0,
+    pop: 0,
+    sizzle: 0,
+    thunderDelayMs: 0,
   };
 
-  constructor(width = 280, height = 158) {
+  constructor(width = 280, height = 158, logoEnabled = true) {
     this.width = width;
     this.height = height;
     this.size = width * height;
+    this.logoEnabled = logoEnabled;
 
     this.grid = new Uint8Array(this.size);
     this.life = new Uint8Array(this.size);
@@ -50,11 +109,14 @@ export class SandboxSim {
     this.variant = new Uint8Array(this.size);
     this.charge = new Uint8Array(this.size);
     this.regrowFlash = new Uint8Array(this.size);
+    this.scorch = new Uint8Array(this.size);
     this.updated = new Uint8Array(this.size);
     this.regrow = new Uint16Array(this.size);
-    this.condQueue = new Int32Array(256);
+    this.condQueue = new Int32Array(4096);
 
     this.logo = buildLogoLayout(width, height);
+    this.lifeSystem = new LifeSystem(logoEnabled ? 12 : 150);
+    this.agents.register(this.lifeSystem);
     this.reset();
   }
 
@@ -71,14 +133,94 @@ export class SandboxSim {
     return this.rand() % n;
   }
 
+  // ── SimCellQuery (Phase B agent API) ───────────────────────────────────────
+
+  public getMaterial(x: number, y: number): MaterialId {
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) return MAT.BEDROCK;
+    return this.grid[iy * this.width + ix] as MaterialId;
+  }
+
+  public getTemperature(x: number, y: number): number {
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) return 0;
+    return this.temp[iy * this.width + ix];
+  }
+
+  public isSolid(x: number, y: number): boolean {
+    const m = this.getMaterial(x, y);
+    return (
+      m === MAT.BEDROCK ||
+      m === MAT.STONE ||
+      m === MAT.WOOD ||
+      m === MAT.METAL ||
+      m === MAT.ICE ||
+      m === MAT.GLASS ||
+      m === MAT.FILTER ||
+      m === MAT.TNT ||
+      m === MAT.C4 ||
+      m === MAT.FUSE ||
+      m === MAT.SAND ||
+      m === MAT.WET_SAND ||
+      m === MAT.DIRT ||
+      m === MAT.RUBBLE ||
+      m === MAT.GROUNDS ||
+      m === MAT.SPENT_GROUNDS ||
+      m === MAT.GUNPOWDER
+    );
+  }
+
+  public isLiquid(x: number, y: number): boolean {
+    return this.isLiquidMat(this.getMaterial(x, y));
+  }
+
+  public isFire(x: number, y: number): boolean {
+    const m = this.getMaterial(x, y);
+    return m === MAT.FIRE || m === MAT.EMBER || m === MAT.LAVA;
+  }
+
+  public isCharged(x: number, y: number): boolean {
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) return false;
+    return this.charge[iy * this.width + ix] >= 6;
+  }
+
+  public setCellAt(x: number, y: number, mat: MaterialId, lifeVal = 0, tempVal = 0): void {
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height - 2) return;
+    this.setCell(iy * this.width + ix, mat, lifeVal, tempVal);
+  }
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
+
   public reset(): void {
+    this.clearChamber();
+    if (this.logoEnabled) {
+      this.stampLogo();
+      this.seedInitialDunes();
+    }
+  }
+
+  public clearChamber(): void {
     this.grid.fill(MAT.EMPTY);
     this.life.fill(0);
     this.temp.fill(0);
     this.charge.fill(0);
     this.regrowFlash.fill(0);
+    this.scorch.fill(0);
     this.regrow.fill(0);
     this.updated.fill(0);
+    this.debrisCount = 0;
+    this.bolts.length = 0;
+    this.shockwaves.length = 0;
+    this.lifeSystem.clear();
+    this.skyFlash = 0;
+    this.blastFlash = 0;
+    this.shake = 0;
     this.tick = 0;
     this.attractPhase = 0;
     this.attractCooldown = 95;
@@ -87,24 +229,40 @@ export class SandboxSim {
       this.variant[i] = this.rand() & 7;
     }
 
-    // Indestructible stone bedrock at the bottom 2 rows
+    // Indestructible bedrock floor (bottom 2 rows)
     const w = this.width;
     const h = this.height;
     for (let y = h - 2; y < h; y++) {
       const rowOff = y * w;
       for (let x = 0; x < w; x++) {
-        this.grid[rowOff + x] = MAT.STONE;
+        this.grid[rowOff + x] = MAT.BEDROCK;
       }
     }
+  }
 
-    // Stamp initial KLOSOP logo from home map
+  public stampLogo(): void {
     const { home, homeIndices } = this.logo;
     for (let k = 0; k < homeIndices.length; k++) {
       const idx = homeIndices[k];
-      this.grid[idx] = home[idx];
+      this.setCell(idx, home[idx] as MaterialId, 0, 0);
     }
+  }
 
-    this.seedInitialDunes();
+  public toggleLogo(): boolean {
+    this.logoEnabled = !this.logoEnabled;
+    const { home, homeIndices } = this.logo;
+    if (this.logoEnabled) {
+      this.stampLogo();
+    } else {
+      for (let k = 0; k < homeIndices.length; k++) {
+        const idx = homeIndices[k];
+        if (this.grid[idx] === home[idx]) {
+          this.setCell(idx, MAT.EMPTY, 0, 0);
+        }
+        this.regrow[idx] = 0;
+      }
+    }
+    return this.logoEnabled;
   }
 
   private seedInitialDunes(): void {
@@ -114,16 +272,14 @@ export class SandboxSim {
       const d = Math.abs(x - 27);
       const peak = Math.max(0, 7 - Math.floor(d * 0.42));
       for (let h = 0; h < peak; h++) {
-        const y = floorY - h;
-        this.grid[y * w + x] = MAT.SAND;
+        this.grid[(floorY - h) * w + x] = MAT.SAND;
       }
     }
     for (let x = w - 44; x < w - 10; x++) {
       const d = Math.abs(x - (w - 27));
       const peak = Math.max(0, 6 - Math.floor(d * 0.4));
       for (let h = 0; h < peak; h++) {
-        const y = floorY - h;
-        this.grid[y * w + x] = MAT.SAND;
+        this.grid[(floorY - h) * w + x] = MAT.SAND;
       }
     }
   }
@@ -153,9 +309,36 @@ export class SandboxSim {
     this.updated[b] = stamp;
   }
 
-  /**
-   * Paints a circular brush stroke (with Bresenham line interpolation) for the given tool.
-   */
+  private isLiquidMat(mat: number): boolean {
+    return (
+      mat === MAT.WATER ||
+      mat === MAT.COFFEE ||
+      mat === MAT.MILK ||
+      mat === MAT.LATTE ||
+      mat === MAT.OIL ||
+      mat === MAT.NITRO ||
+      mat === MAT.MUD
+    );
+  }
+
+  private isGasMat(mat: number): boolean {
+    return mat === MAT.SMOKE || mat === MAT.STEAM || mat === MAT.FIRE;
+  }
+
+  // ── Painting & Tools ───────────────────────────────────────────────────────
+
+  private isCreatureTool(toolId: ToolId): toolId is CreatureKind {
+    return toolId === 'caveman' || toolId === 'rabbit' || toolId === 'bird' || toolId === 'fish';
+  }
+
+  private spawnCreatureBrush(kind: CreatureKind, x: number, y: number, radius: number): void {
+    const count = radius <= 4 ? 1 : radius <= 8 ? 2 : radius <= 12 ? 3 : 5;
+    const spread = Math.max(3, Math.min(14, radius));
+    const cx = Math.max(2, Math.min(this.width - 3, x));
+    const cy = Math.max(2, Math.min(this.height - 4, y));
+    this.lifeSystem.spawn(kind, cx, cy, count, spread);
+  }
+
   public paintLine(
     x0: number,
     y0: number,
@@ -165,7 +348,11 @@ export class SandboxSim {
     radius: number
   ): void {
     if (toolId === 'lightning') {
-      this.spawnLightningBolt(x1, y1, radius);
+      this.spawnThunderstrike(x1, y1);
+      return;
+    }
+    if (this.isCreatureTool(toolId)) {
+      this.spawnCreatureBrush(toolId, x1, y1, radius);
       return;
     }
 
@@ -180,7 +367,7 @@ export class SandboxSim {
     let err = dx - dy;
 
     let steps = 0;
-    while (steps < 256) {
+    while (steps < 320) {
       this.paintCircle(cx, cy, toolId, radius);
       if (cx === tx && cy === ty) break;
       const e2 = err * 2;
@@ -191,25 +378,66 @@ export class SandboxSim {
   }
 
   public paintCircle(cx: number, cy: number, toolId: ToolId, radius: number): void {
+    if (this.isCreatureTool(toolId)) {
+      this.spawnCreatureBrush(toolId, cx, cy, radius);
+      return;
+    }
     const tool = TOOL_BY_ID[toolId];
     if (!tool) return;
 
     const mat = tool.material;
     const isHotWater = toolId === 'hot_water';
+    const isSparkTool = toolId === 'spark';
     const w = this.width;
     const h = this.height;
     const r = Math.max(1, radius | 0);
-    // radius=1 -> exact single cell (loop 0..0); radius>=2 -> crisp disk of radius r-1
+
+    // TNT paints as recognizable rectangular bundled sticks/crate + top fuse nub!
+    if (mat === MAT.TNT) {
+      const halfW = Math.max(1, r === 1 ? 1 : r - 1);
+      const halfH = Math.max(2, r === 1 ? 2 : r);
+      for (let dy = -halfH; dy <= halfH; dy++) {
+        const y = cy + dy;
+        if (y < 1 || y >= h - 2) continue;
+        const rowOff = y * w;
+        for (let dx = -halfW; dx <= halfW; dx++) {
+          const x = cx + dx;
+          if (x < 0 || x >= w) continue;
+          const idx = rowOff + x;
+          if (this.grid[idx] !== MAT.BEDROCK) {
+            this.setCell(idx, MAT.TNT, 0, 0);
+            this.scorch[idx] = 0;
+          }
+        }
+      }
+      // Short fuse nub protruding from the top center of the TNT block
+      for (let fy = 1; fy <= 2; fy++) {
+        const y = cy - halfH - fy;
+        if (y >= 1 && y < h - 2 && cx >= 0 && cx < w) {
+          const fIdx = y * w + cx;
+          if (this.grid[fIdx] === MAT.EMPTY) {
+            this.setCell(fIdx, MAT.FUSE, 0, 0);
+          }
+        }
+      }
+      return;
+    }
+
     const span = r === 1 ? 0 : r - 1;
     const r2 = span === 0 ? 0 : (span + 0.35) * (span + 0.35);
 
     const isSpray =
       mat === MAT.SAND ||
+      mat === MAT.DIRT ||
       mat === MAT.WATER ||
+      mat === MAT.OIL ||
+      mat === MAT.NITRO ||
       mat === MAT.FIRE ||
       mat === MAT.SEED ||
       mat === MAT.GROUNDS ||
-      mat === MAT.MILK;
+      mat === MAT.GUNPOWDER ||
+      mat === MAT.MILK ||
+      isSparkTool;
 
     for (let dy = -span; dy <= span; dy++) {
       const y = cy + dy;
@@ -224,8 +452,32 @@ export class SandboxSim {
         const cur = this.grid[idx];
 
         if (mat === MAT.EMPTY) {
-          if (cur !== MAT.STONE) {
+          if (cur !== MAT.BEDROCK) {
             this.setCell(idx, MAT.EMPTY, 0, 0);
+          }
+          continue;
+        }
+
+        if (isSparkTool) {
+          if (cur === MAT.METAL || cur === MAT.WATER || cur === MAT.COFFEE) {
+            this.conductElectricity(x, y);
+          } else if (cur === MAT.C4) {
+            this.detonate(x, y, 22, true);
+          } else if (cur === MAT.NITRO) {
+            this.detonate(x, y, 13, false);
+          } else if (cur === MAT.TNT && this.life[idx] === 0) {
+            this.life[idx] = 20 + this.randRange(14);
+            this.events.sizzle++;
+          } else if (cur === MAT.GUNPOWDER) {
+            this.igniteGunpowder(x, y, idx);
+          } else if (cur === MAT.FUSE && this.life[idx] === 0) {
+            this.life[idx] = 6;
+            this.events.sizzle++;
+          } else if (cur === MAT.OIL) {
+            this.setCell(idx, MAT.FIRE, 28 + this.randRange(20), 230);
+          } else if (cur === MAT.EMPTY && (r === 1 || this.randRange(100) < 35)) {
+            this.setCell(idx, MAT.SPARK, 8 + this.randRange(10), 140);
+            this.events.spark++;
           }
           continue;
         }
@@ -235,7 +487,8 @@ export class SandboxSim {
             r === 1 ? 100
             : mat === MAT.SEED ? 22
             : mat === MAT.FIRE ? 55
-            : mat === MAT.GROUNDS ? 62
+            : mat === MAT.NITRO ? 45
+            : mat === MAT.GROUNDS || mat === MAT.GUNPOWDER ? 62
             : 68;
           if (density < 100 && this.randRange(100) >= density) continue;
 
@@ -246,6 +499,16 @@ export class SandboxSim {
               this.setCell(idx, MAT.EMBER, 55 + this.randRange(50), 210);
             } else if (cur === MAT.ICE) {
               this.setCell(idx, MAT.WATER, 0, 30);
+            } else if (cur === MAT.GUNPOWDER) {
+              this.igniteGunpowder(x, y, idx);
+            } else if (cur === MAT.FUSE && this.life[idx] === 0) {
+              this.life[idx] = 6;
+            } else if (cur === MAT.TNT && this.life[idx] === 0) {
+              this.life[idx] = 24 + this.randRange(14);
+            } else if (cur === MAT.OIL) {
+              this.setCell(idx, MAT.FIRE, 32 + this.randRange(24), 230);
+            } else if (cur === MAT.NITRO) {
+              this.detonate(x, y, 10);
             }
           } else if (cur === MAT.EMPTY || cur === MAT.SMOKE || cur === MAT.STEAM) {
             const initLife = mat === MAT.GROUNDS ? 180 : mat === MAT.SEED ? 1 : 0;
@@ -253,8 +516,8 @@ export class SandboxSim {
             this.setCell(idx, mat, initLife, initTemp);
           }
         } else {
-          // Solid materials (wood, metal, ice, filter) overwrite empty/gas/liquid
-          if (cur !== MAT.STONE) {
+          // Static solids: stone, wood, metal, ice, filter, fuse, tnt, c4
+          if (cur !== MAT.BEDROCK) {
             this.setCell(idx, mat, 0, 0);
           }
         }
@@ -262,64 +525,149 @@ export class SandboxSim {
     }
   }
 
-  public spawnLightningBolt(targetX: number, targetY: number, radius = 3): void {
+  // ── Real Branching Thunderstrike ───────────────────────────────────────────
+
+  private subdividePath(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    disp: number,
+    depth: number
+  ): [number, number][] {
+    if (depth <= 0) {
+      return [[x0, y0], [x1, y1]];
+    }
+    const mx = (x0 + x1) * 0.5 + ((this.randRange(200) - 100) / 100) * disp;
+    const my = (y0 + y1) * 0.5;
+    const clampedMx = Math.max(2, Math.min(this.width - 3, mx));
+    const left = this.subdividePath(x0, y0, clampedMx, my, disp * 0.55, depth - 1);
+    const right = this.subdividePath(clampedMx, my, x1, y1, disp * 0.55, depth - 1);
+    left.pop();
+    return left.concat(right);
+  }
+
+  private jitterPolyline(pts: [number, number][], amount: number): void {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const dx = ((this.randRange(201) - 100) / 100) * amount;
+      pts[i][0] = Math.max(2, Math.min(this.width - 3, pts[i][0] + dx));
+    }
+  }
+
+  public spawnThunderstrike(targetX: number, targetY: number): void {
     const w = this.width;
     const h = this.height;
-    const tx = Math.max(1, Math.min(w - 2, targetX | 0));
-    const ty = Math.max(1, Math.min(h - 3, targetY | 0));
+    const tx = Math.max(2, Math.min(w - 3, targetX | 0));
+    const ty = Math.max(4, Math.min(h - 3, targetY | 0));
 
-    const targetIdx = ty * w + tx;
-    const targetMat = this.grid[targetIdx];
-    if (targetMat === MAT.METAL || targetMat === MAT.WATER || targetMat === MAT.COFFEE) {
-      this.conductElectricity(tx, ty);
-    }
+    const startX = Math.max(4, Math.min(w - 5, tx + (this.randRange(44) - 22)));
+    const trunk = this.subdividePath(startX, 0, tx, ty, Math.max(12, ty * 0.24), 4);
 
-    let x = Math.max(1, Math.min(w - 2, tx + (this.randRange(9) - 4)));
-    const startY = Math.max(1, ty - (12 + Math.min(6, radius) * 4));
-    let y = startY;
+    // 2–3 level recursive branching ending in short taps
+    const branches: LightningBranch[] = [];
+    const primaryCount = 3 + this.randRange(2);
+    for (let b = 0; b < primaryCount; b++) {
+      const idx = 2 + this.randRange(Math.max(1, trunk.length - 5));
+      const [bx, by] = trunk[idx];
+      const side = (b & 1) ? 1 : -1;
+      const ex = Math.max(2, Math.min(w - 3, bx + side * (16 + this.randRange(28))));
+      const ey = Math.min(h - 3, by + 16 + this.randRange(34));
+      const p1 = this.subdividePath(bx, by, ex, ey, 8, 2);
+      branches.push({ points: p1, level: 1 });
 
-    while (y <= ty) {
-      const idx = y * w + x;
-      const cur = this.grid[idx];
-      if (cur === MAT.METAL || cur === MAT.WATER || cur === MAT.COFFEE) {
-        this.conductElectricity(x, y);
-        break;
-      }
-      if (cur === MAT.WOOD || cur === MAT.GRASS) {
-        this.setCell(idx, MAT.EMBER, 60 + this.randRange(40), 200);
-        this.events.fire++;
-      } else if (cur === MAT.ICE) {
-        this.setCell(idx, MAT.WATER, 0, 40);
-      } else if (cur !== MAT.STONE) {
-        this.setCell(idx, MAT.SPARK, 7 + this.randRange(6), 160);
-      }
+      // Level-2 sub-branches off primary branch
+      const subCount = 1 + this.randRange(2);
+      for (let s = 0; s < subCount; s++) {
+        const sIdx = 1 + this.randRange(Math.max(1, p1.length - 2));
+        const [sx, sy] = p1[sIdx];
+        const sSide = this.randRange(100) < 65 ? side : -side;
+        const sex = Math.max(2, Math.min(w - 3, sx + sSide * (8 + this.randRange(16))));
+        const sey = Math.min(h - 3, sy + 8 + this.randRange(18));
+        const p2 = this.subdividePath(sx, sy, sex, sey, 4.5, 2);
+        branches.push({ points: p2, level: 2 });
 
-      const pull = x < tx ? 1 : x > tx ? -1 : 0;
-      const jitter = this.randRange(3) - 1;
-      x = Math.max(1, Math.min(w - 2, x + (this.randRange(100) < 60 ? pull : jitter)));
-      y++;
-    }
-
-    const burst = Math.max(2, Math.min(7, radius));
-    for (let dy = -burst; dy <= burst; dy++) {
-      const by = ty + dy;
-      if (by < 1 || by >= h - 2) continue;
-      for (let dx = -burst; dx <= burst; dx++) {
-        const bx = tx + dx;
-        if (bx < 1 || bx >= w - 1) continue;
-        if (dx * dx + dy * dy > burst * burst) continue;
-        const bIdx = by * w + bx;
-        const m = this.grid[bIdx];
-        if (m === MAT.METAL || m === MAT.WATER || m === MAT.COFFEE) {
-          this.conductElectricity(bx, by);
-        } else if (m === MAT.EMPTY && this.randRange(100) < 40) {
-          this.setCell(bIdx, MAT.SPARK, 5 + this.randRange(6), 120);
+        // Level-3 short tap
+        if (this.randRange(100) < 60 && p2.length >= 3) {
+          const [tx3, ty3] = p2[Math.floor(p2.length * 0.5)];
+          const tSide = (this.rand() & 1) ? 1 : -1;
+          const tex = Math.max(2, Math.min(w - 3, tx3 + tSide * (4 + this.randRange(8))));
+          const tey = Math.min(h - 3, ty3 + 4 + this.randRange(8));
+          branches.push({ points: [[tx3, ty3], [tex, tey]], level: 3 });
         }
       }
     }
 
-    this.events.spark += 3;
+    this.bolts.push({
+      startX,
+      targetX: tx,
+      targetY: ty,
+      trunk,
+      branches,
+      life: 11,
+      maxLife: 11,
+    });
+    this.skyFlash = 1.0;
+    this.shake = Math.min(1, this.shake + 0.45);
+
+    // Delayed thunder scaled by vertical distance from top
+    this.events.thunderDelayMs = Math.round(45 + (ty / h) * 190);
+    this.events.spark += 4;
+
+    // Scatter white-hot sparks outward from strike point
+    for (let s = 0; s < 12; s++) {
+      const ang = (s / 12) * Math.PI * 2 + (this.randRange(100) / 100) * 0.5;
+      const spd = 1.6 + (this.randRange(100) / 100) * 3.0;
+      this.spawnDebris(tx, Math.max(2, ty - 1), Math.cos(ang) * spd, Math.sin(ang) * spd - 1.4, MAT.SPARK);
+    }
+
+    // Impact chemistry around (tx, ty)
+    const impactR = 5;
+    for (let dy = -impactR; dy <= impactR; dy++) {
+      const iy = ty + dy;
+      if (iy < 1 || iy >= h - 2) continue;
+      for (let dx = -impactR; dx <= impactR; dx++) {
+        if (dx * dx + dy * dy > impactR * impactR) continue;
+        const ix = tx + dx;
+        if (ix < 1 || ix >= w - 1) continue;
+        const idx = iy * w + ix;
+        const m = this.grid[idx];
+
+        if (m === MAT.SAND || m === MAT.WET_SAND) {
+          // Fulgurite! Lightning fuses sand into translucent glass!
+          if (dx * dx + dy * dy <= 16 || this.randRange(100) < 65) {
+            this.setCell(idx, MAT.GLASS, 0, 180);
+          }
+        } else if (m === MAT.METAL || m === MAT.WATER || m === MAT.COFFEE) {
+          this.conductElectricity(ix, iy);
+        } else if (m === MAT.C4) {
+          this.detonate(ix, iy, 22, true);
+        } else if (m === MAT.TNT) {
+          this.detonate(ix, iy, 14, false);
+        } else if (m === MAT.NITRO) {
+          this.detonate(ix, iy, 13, false);
+        } else if (m === MAT.GUNPOWDER) {
+          this.igniteGunpowder(ix, iy, idx);
+        } else if (m === MAT.FUSE) {
+          this.life[idx] = 6;
+        } else if (m === MAT.WOOD || m === MAT.GRASS) {
+          this.setCell(idx, MAT.EMBER, 55 + this.randRange(45), 220);
+          this.events.fire++;
+        } else if (m === MAT.OIL) {
+          this.setCell(idx, MAT.FIRE, 34 + this.randRange(24), 240);
+          this.events.fire++;
+        } else if (m === MAT.ICE) {
+          this.setCell(idx, MAT.WATER, 0, 90);
+        } else if (m === MAT.EMPTY && this.randRange(100) < 35) {
+          this.setCell(idx, MAT.SPARK, 6 + this.randRange(6), 140);
+        }
+      }
+    }
+
+    // Notify Phase B agents
+    this.agents.notifyLightning({ x0: startX, y0: 0, x1: tx, y1: ty, points: trunk });
   }
+
+  // ── Electrical Conduction (Metal & Water Circuits) ─────────────────────────
 
   private conductElectricity(startX: number, startY: number): void {
     const w = this.width;
@@ -336,7 +684,7 @@ export class SandboxSim {
     queue[tail++] = startIdx;
     charge[startIdx] = 12;
 
-    const maxNodes = grid[startIdx] === MAT.METAL ? 170 : 75;
+    const maxNodes = grid[startIdx] === MAT.METAL ? 2400 : 1800;
     let visited = 0;
 
     while (head < tail && visited < maxNodes) {
@@ -346,7 +694,7 @@ export class SandboxSim {
       const cx = idx % w;
       const cy = (idx - cx) / w;
 
-      if ((mat === MAT.WATER || mat === MAT.COFFEE) && cy > 0 && grid[idx - w] === MAT.EMPTY && this.randRange(100) < 45) {
+      if ((mat === MAT.WATER || mat === MAT.COFFEE) && cy > 0 && grid[idx - w] === MAT.EMPTY && this.randRange(100) < 42) {
         this.setCell(idx, MAT.STEAM, 45 + this.randRange(45), 140);
         this.events.steam++;
       }
@@ -370,15 +718,29 @@ export class SandboxSim {
 
         if ((nMat === MAT.METAL || nMat === MAT.WATER || nMat === MAT.COFFEE) && charge[nIdx] === 0) {
           charge[nIdx] = 12;
-          if (tail < queue.length) {
-            queue[tail++] = nIdx;
-          }
+          if (tail < queue.length) queue[tail++] = nIdx;
+        } else if (nMat === MAT.C4) {
+          // Electric circuit detonates C4!
+          this.detonate(nx, ny, 22, true);
+        } else if (nMat === MAT.NITRO) {
+          this.detonate(nx, ny, 13, false);
+        } else if (nMat === MAT.TNT && this.life[nIdx] === 0) {
+          this.life[nIdx] = 16 + this.randRange(14);
+          this.events.sizzle++;
+        } else if (nMat === MAT.GUNPOWDER) {
+          this.igniteGunpowder(nx, ny, nIdx);
+        } else if (nMat === MAT.FUSE && this.life[nIdx] === 0) {
+          this.life[nIdx] = 6;
+          this.events.sizzle++;
         } else if (mat === MAT.METAL && (nMat === MAT.WOOD || nMat === MAT.GRASS)) {
-          if (this.randRange(100) < 28) {
+          if (this.randRange(100) < 26) {
             this.setCell(nIdx, MAT.EMBER, 50 + this.randRange(55), 200);
             this.events.fire++;
           }
-        } else if (mat === MAT.METAL && nMat === MAT.EMPTY && this.randRange(100) < 12) {
+        } else if (mat === MAT.METAL && nMat === MAT.OIL) {
+          this.setCell(nIdx, MAT.FIRE, 32 + this.randRange(24), 230);
+          this.events.fire++;
+        } else if (mat === MAT.METAL && nMat === MAT.EMPTY && this.randRange(100) < 10) {
           this.setCell(nIdx, MAT.SPARK, 4 + this.randRange(4), 120);
         }
       }
@@ -386,6 +748,321 @@ export class SandboxSim {
 
     if (visited > 0) this.events.spark += Math.min(4, Math.ceil(visited / 20));
   }
+
+  // ── Explosions & Ballistic Flying Debris ───────────────────────────────────
+
+  private spawnDebris(x: number, y: number, vx: number, vy: number, mat: MaterialId): void {
+    if (this.debrisCount >= MAX_DEBRIS) return;
+    const i = this.debrisCount++;
+    this.dX[i] = x;
+    this.dY[i] = y;
+    this.dVx[i] = vx;
+    this.dVy[i] = vy;
+    this.dMat[i] = mat;
+    this.dLife[i] = 35 + this.randRange(35);
+  }
+
+  private igniteGunpowder(x: number, y: number, idx: number): void {
+    this.setCell(idx, MAT.FIRE, 18 + this.randRange(18), 240);
+    this.events.pop++;
+    const w = this.width;
+    const h = this.height;
+    // Small pop: ignite immediate gunpowder & kick nearby loose cells slightly
+    for (let dy = -2; dy <= 2; dy++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= h - 2) continue;
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = x + dx;
+        if (nx < 0 || nx >= w) continue;
+        const nIdx = ny * w + nx;
+        const m = this.grid[nIdx];
+        if (m === MAT.GUNPOWDER && this.life[nIdx] === 0) {
+          this.life[nIdx] = 2 + this.randRange(3); // chain burn in 2–4 ticks
+        } else if (m === MAT.TNT && this.life[nIdx] === 0) {
+          this.life[nIdx] = 18 + this.randRange(14);
+        } else if (m === MAT.FUSE && this.life[nIdx] === 0) {
+          this.life[nIdx] = 6;
+        }
+      }
+    }
+  }
+
+  public detonate(cx: number, cy: number, baseRadius: number, isC4 = false): void {
+    const w = this.width;
+    const h = this.height;
+    const grid = this.grid;
+
+    // Count nearby explosive cluster to scale blast radius
+    let cluster = 0;
+    for (let dy = -6; dy <= 6; dy++) {
+      const ny = cy + dy;
+      if (ny < 0 || ny >= h - 2) continue;
+      for (let dx = -6; dx <= 6; dx++) {
+        const nx = cx + dx;
+        if (nx < 0 || nx >= w) continue;
+        const m = grid[ny * w + nx];
+        if (m === MAT.TNT || m === MAT.C4 || m === MAT.NITRO) cluster++;
+      }
+    }
+    const maxR = isC4 ? 38 : 28;
+    const R = Math.min(maxR, Math.round(baseRadius + Math.min(isC4 ? 12 : 9, cluster * 0.18)));
+    const r2 = R * R;
+    const innerR2 = Math.round(r2 * 0.48);
+    const scorchR = R + 4;
+    const scorchR2 = scorchR * scorchR;
+    const velScale = (isC4 ? 1.45 : 1.18) * (0.85 + R / 28);
+
+    const minY = Math.max(1, cy - scorchR);
+    const maxY = Math.min(h - 3, cy + scorchR);
+    const minX = Math.max(1, cx - scorchR);
+    const maxX = Math.min(w - 2, cx + scorchR);
+
+    for (let y = minY; y <= maxY; y++) {
+      const dy = y - cy;
+      const rowOff = y * w;
+      for (let x = minX; x <= maxX; x++) {
+        const dx = x - cx;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > scorchR2) continue;
+
+        const idx = rowOff + x;
+        const m = grid[idx];
+
+        // Outer scorch ring on surviving surfaces (darkens stone/dirt/wood/sand/bedrock)
+        if (d2 > r2) {
+          if (
+            m === MAT.STONE ||
+            m === MAT.DIRT ||
+            m === MAT.WOOD ||
+            m === MAT.SAND ||
+            m === MAT.WET_SAND ||
+            m === MAT.RUBBLE ||
+            m === MAT.METAL ||
+            m === MAT.BEDROCK
+          ) {
+            this.scorch[idx] = Math.min(255, this.scorch[idx] + 185);
+          }
+          continue;
+        }
+
+        if (m === MAT.BEDROCK) {
+          this.scorch[idx] = Math.min(255, this.scorch[idx] + 210);
+          continue;
+        }
+
+        const dist = Math.max(1, Math.sqrt(d2));
+        const power = 1 - dist / (R + 1);
+        const speed = (2.2 + power * 4.6) * velScale;
+        const vx = (dx / dist) * speed + ((this.randRange(140) - 70) / 100);
+        const vy = (dy / dist) * speed - 1.8 * velScale;
+
+        // Chain reactions on explosives!
+        if (m === MAT.TNT) {
+          if (d2 <= innerR2) {
+            this.setCell(idx, MAT.FIRE, 28 + this.randRange(24), 250);
+          } else if (this.life[idx] === 0) {
+            this.life[idx] = 3 + this.randRange(7); // staggered chain ripple!
+          }
+          continue;
+        }
+        if (m === MAT.C4) {
+          if (d2 <= innerR2) {
+            this.setCell(idx, MAT.FIRE, 32 + this.randRange(24), 255);
+          } else if (this.life[idx] === 0) {
+            this.life[idx] = 3 + this.randRange(5);
+          }
+          continue;
+        }
+        if (m === MAT.NITRO) {
+          this.setCell(idx, MAT.FIRE, 26 + this.randRange(20), 245);
+          continue;
+        }
+        if (m === MAT.GUNPOWDER) {
+          this.igniteGunpowder(x, y, idx);
+          continue;
+        }
+
+        if (m === MAT.METAL) {
+          this.temp[idx] = Math.min(240, this.temp[idx] + 110);
+          this.scorch[idx] = Math.min(255, this.scorch[idx] + 160);
+          continue;
+        }
+
+        if (d2 <= innerR2) {
+          // Big fireball core: C4 shatters stone cleanly; TNT chips inner stone
+          if (m === MAT.STONE) {
+            if (isC4 || this.randRange(100) < 42) {
+              if (this.randRange(100) < (isC4 ? 65 : 48)) {
+                this.spawnDebris(x, y, vx, vy, MAT.RUBBLE);
+              }
+              this.setCell(idx, this.randRange(100) < 80 ? MAT.FIRE : MAT.SMOKE, 26 + this.randRange(28), 245);
+            } else {
+              this.scorch[idx] = Math.min(255, this.scorch[idx] + 220);
+            }
+            continue;
+          }
+          if (m === MAT.WOOD) {
+            if (this.randRange(100) < 58) {
+              this.spawnDebris(x, y, vx, vy, this.randRange(100) < 55 ? MAT.EMBER : MAT.WOOD);
+            }
+          } else if (
+            m === MAT.SAND ||
+            m === MAT.WET_SAND ||
+            m === MAT.DIRT ||
+            m === MAT.WATER ||
+            m === MAT.OIL ||
+            m === MAT.RUBBLE
+          ) {
+            if (this.randRange(100) < 62) {
+              this.spawnDebris(x, y, vx, vy, m as MaterialId);
+            }
+          }
+          if (this.randRange(100) < 80) {
+            this.setCell(idx, MAT.FIRE, 24 + this.randRange(28), 245);
+          } else {
+            this.setCell(idx, MAT.SMOKE, 48 + this.randRange(50), 0);
+          }
+          continue;
+        }
+
+        // Outer blast wave: break solids & fling loose cells!
+        if (m === MAT.STONE) {
+          const breakChance = isC4 ? 92 : 22;
+          if (this.randRange(100) < breakChance) {
+            if (this.randRange(100) < (isC4 ? 62 : 40)) {
+              this.setCell(idx, MAT.EMPTY, 0, 0);
+              this.spawnDebris(x, y, vx, vy, MAT.RUBBLE);
+            } else {
+              this.setCell(idx, MAT.RUBBLE, 0, 0);
+              this.scorch[idx] = 180;
+            }
+          } else {
+            this.scorch[idx] = Math.min(255, this.scorch[idx] + 200);
+          }
+        } else if (m === MAT.WOOD || m === MAT.GRASS) {
+          if (this.randRange(100) < 42) {
+            this.setCell(idx, MAT.EMPTY, 0, 0);
+            this.spawnDebris(x, y, vx, vy, this.randRange(100) < 60 ? MAT.EMBER : MAT.WOOD);
+          } else if (this.randRange(100) < 55) {
+            this.setCell(idx, MAT.EMBER, 55 + this.randRange(55), 215);
+          } else {
+            this.setCell(idx, MAT.FIRE, 22 + this.randRange(22), 230);
+          }
+        } else if (m === MAT.GLASS) {
+          this.setCell(idx, MAT.EMPTY, 0, 0);
+          if (this.randRange(100) < 65) this.spawnDebris(x, y, vx, vy, MAT.SAND);
+        } else if (m === MAT.ICE) {
+          this.setCell(idx, this.randRange(100) < 55 ? MAT.WATER : MAT.STEAM, 38, 70);
+        } else if (m === MAT.EMPTY) {
+          const roll = this.randRange(100);
+          if (roll < 20) {
+            this.setCell(idx, MAT.FIRE, 18 + this.randRange(24), 210);
+          } else if (roll < 36) {
+            this.setCell(idx, MAT.SMOKE, 46 + this.randRange(54), 0);
+          }
+        } else {
+          // Loose powders & liquids fly outward!
+          this.setCell(idx, MAT.EMPTY, 0, 0);
+          if (this.randRange(100) < 76) {
+            this.spawnDebris(x, y, vx, vy, m as MaterialId);
+          }
+        }
+      }
+    }
+
+    // Arcing embers that rain back down after the fireball
+    const emberCount = isC4 ? 20 : 12;
+    for (let e = 0; e < emberCount; e++) {
+      const ang = -Math.PI * (0.12 + (this.randRange(100) / 100) * 0.76);
+      const spd = (2.4 + (this.randRange(100) / 100) * 3.8) * velScale;
+      this.spawnDebris(cx, Math.max(2, cy - 2), Math.cos(ang) * spd, Math.sin(ang) * spd, MAT.EMBER);
+    }
+
+    // Expanding shockwave ring (grows and fades over ~150ms = 9 ticks)
+    if (this.shockwaves.length < 16) {
+      this.shockwaves.push({
+        x: cx,
+        y: cy,
+        radius: Math.max(3, Math.round(R * 0.35)),
+        maxRadius: Math.round(R * (isC4 ? 1.6 : 1.45)),
+        life: 9,
+        maxLife: 9,
+      });
+    }
+
+    this.blastFlash = Math.min(1, this.blastFlash + (isC4 ? 0.95 : 0.75));
+    this.shake = Math.min(1, this.shake + Math.min(1, R / (isC4 ? 14 : 18)));
+    this.events.boom += isC4 || R >= 18 ? 2 : 1;
+
+    // Notify Phase B agents
+    this.agents.notifyExplosion({ x: cx, y: cy, radius: R, force: (R / 9) * (isC4 ? 1.35 : 1.0) });
+  }
+
+  private stepDebris(): void {
+    const w = this.width;
+    const h = this.height;
+    const grid = this.grid;
+
+    for (let i = this.debrisCount - 1; i >= 0; i--) {
+      this.dVy[i] += 0.14;
+      this.dVx[i] *= 0.99;
+      const nx = this.dX[i] + this.dVx[i];
+      const ny = this.dY[i] + this.dVy[i];
+      const ix = nx | 0;
+      const iy = ny | 0;
+
+      this.dLife[i]--;
+
+      const outOfBounds = ix < 1 || ix >= w - 1 || iy < 1 || iy >= h - 2;
+      if (outOfBounds || this.dLife[i] <= 0) {
+        if (!outOfBounds) {
+          const idx = iy * w + ix;
+          const dm = this.dMat[i] as MaterialId;
+          if (grid[idx] === MAT.EMPTY || this.isGasMat(grid[idx])) {
+            const initL = dm === MAT.EMBER ? 42 : dm === MAT.SPARK ? 6 : 0;
+            const initT = dm === MAT.EMBER ? 210 : dm === MAT.SPARK ? 140 : 0;
+            this.setCell(idx, dm, initL, initT);
+          }
+        }
+        this.removeDebris(i);
+        continue;
+      }
+
+      const nextIdx = iy * w + ix;
+      const cur = grid[nextIdx];
+      if (cur !== MAT.EMPTY && !this.isGasMat(cur)) {
+        // Land at previous empty cell
+        const px = Math.max(1, Math.min(w - 2, this.dX[i] | 0));
+        const py = Math.max(1, Math.min(h - 3, this.dY[i] | 0));
+        const pIdx = py * w + px;
+        const dm = this.dMat[i] as MaterialId;
+        if (grid[pIdx] === MAT.EMPTY || this.isGasMat(grid[pIdx])) {
+          const initL = dm === MAT.EMBER ? 42 : dm === MAT.SPARK ? 6 : 0;
+          const initT = dm === MAT.EMBER ? 210 : dm === MAT.SPARK ? 140 : 0;
+          this.setCell(pIdx, dm, initL, initT);
+        }
+        this.removeDebris(i);
+        continue;
+      }
+
+      this.dX[i] = nx;
+      this.dY[i] = ny;
+    }
+  }
+
+  private removeDebris(i: number): void {
+    const last = --this.debrisCount;
+    if (i !== last) {
+      this.dX[i] = this.dX[last];
+      this.dY[i] = this.dY[last];
+      this.dVx[i] = this.dVx[last];
+      this.dVy[i] = this.dVy[last];
+      this.dMat[i] = this.dMat[last];
+      this.dLife[i] = this.dLife[last];
+    }
+  }
+
+  // ── Main Simulation Tick ───────────────────────────────────────────────────
 
   public step(attractMode: boolean): StepEvents {
     this.tick++;
@@ -395,8 +1072,39 @@ export class SandboxSim {
     this.events.steam = 0;
     this.events.plant = 0;
     this.events.regrow = 0;
+    this.events.boom = 0;
+    this.events.pop = 0;
+    this.events.sizzle = 0;
+    this.events.thunderDelayMs = 0;
 
-    if (attractMode) {
+    // Decay visual flashes, camera shake, active lightning bolts (with return-stroke re-jitter), and shockwaves
+    if (this.skyFlash > 0) this.skyFlash = Math.max(0, this.skyFlash - 0.16);
+    if (this.blastFlash > 0) this.blastFlash = Math.max(0, this.blastFlash - 0.14);
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - 0.08);
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const bolt = this.bolts[i];
+      bolt.life--;
+      if (bolt.life <= 0) {
+        this.bolts.splice(i, 1);
+      } else if (bolt.life === 8 || bolt.life === 5) {
+        // Return-stroke strobe: re-jitter geometry & pulse sky flash
+        this.jitterPolyline(bolt.trunk, 2.2);
+        for (const br of bolt.branches) this.jitterPolyline(br.points, 1.4);
+        this.skyFlash = Math.max(this.skyFlash, bolt.life === 8 ? 0.9 : 0.65);
+      }
+    }
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.life--;
+      if (sw.life <= 0) {
+        this.shockwaves.splice(i, 1);
+      } else {
+        const progress = 1 - sw.life / sw.maxLife;
+        sw.radius = Math.max(3, Math.round(sw.maxRadius * (0.28 + 0.72 * progress)));
+      }
+    }
+
+    if (attractMode && this.logoEnabled) {
       this.stepAttractMode();
     }
 
@@ -422,7 +1130,15 @@ export class SandboxSim {
         if (updated[idx] === stamp) continue;
 
         const mat = grid[idx];
-        if (mat === MAT.EMPTY || mat === MAT.STONE || mat === MAT.FILTER) continue;
+        if (
+          mat === MAT.EMPTY ||
+          mat === MAT.BEDROCK ||
+          mat === MAT.STONE ||
+          mat === MAT.GLASS ||
+          mat === MAT.FILTER
+        ) {
+          continue;
+        }
 
         switch (mat) {
           case MAT.SAND:
@@ -431,11 +1147,28 @@ export class SandboxSim {
           case MAT.WET_SAND:
             this.updateSand(x, y, idx, stamp, true);
             break;
-          case MAT.GROUNDS:
-            this.updateGrounds(x, y, idx, stamp, false);
+          case MAT.DIRT:
+            this.updateDirt(x, y, idx, stamp);
             break;
+          case MAT.RUBBLE:
+          case MAT.BONE:
+            this.updateRubble(x, y, idx, stamp);
+            break;
+          case MAT.GROUNDS:
           case MAT.SPENT_GROUNDS:
-            this.updateGrounds(x, y, idx, stamp, true);
+            this.updateGrounds(x, y, idx, stamp);
+            break;
+          case MAT.GUNPOWDER:
+            this.updateGunpowder(x, y, idx, stamp);
+            break;
+          case MAT.FUSE:
+            this.updateFuse(x, y, idx);
+            break;
+          case MAT.TNT:
+            this.updateTnt(x, y, idx);
+            break;
+          case MAT.C4:
+            this.updateC4(x, y, idx);
             break;
           case MAT.ASH:
             this.updateAsh(x, y, idx, stamp);
@@ -447,6 +1180,9 @@ export class SandboxSim {
           case MAT.COFFEE:
           case MAT.MILK:
           case MAT.LATTE:
+          case MAT.OIL:
+          case MAT.NITRO:
+          case MAT.MUD:
             this.updateLiquid(x, y, idx, stamp, mat);
             break;
           case MAT.METAL:
@@ -479,12 +1215,171 @@ export class SandboxSim {
       }
     }
 
-    this.stepLogoRegrowth();
+    this.stepDebris();
+    if (this.logoEnabled) {
+      this.stepLogoRegrowth();
+    }
+    this.agents.updateAll(this, this.tick);
     return this.events;
   }
 
-  private isLiquid(mat: number): boolean {
-    return mat === MAT.WATER || mat === MAT.COFFEE || mat === MAT.MILK || mat === MAT.LATTE;
+  // ── Material Updates ───────────────────────────────────────────────────────
+
+  private updateDirt(x: number, y: number, idx: number, stamp: number): void {
+    const w = this.width;
+    const grid = this.grid;
+
+    // Water turns dirt into heavy MUD
+    if (
+      (y > 0 && grid[idx - w] === MAT.WATER) ||
+      (x > 0 && grid[idx - 1] === MAT.WATER) ||
+      (x < w - 1 && grid[idx + 1] === MAT.WATER) ||
+      grid[idx + w] === MAT.WATER
+    ) {
+      this.setCell(idx, MAT.MUD, 0, 0);
+      return;
+    }
+
+    const below = idx + w;
+    const belowMat = grid[below];
+    if (belowMat === MAT.FILTER) return;
+
+    if (belowMat === MAT.EMPTY || this.isLiquidMat(belowMat) || this.isGasMat(belowMat)) {
+      this.swap(idx, below, stamp);
+      return;
+    }
+
+    // Steep angle of repose (higher friction than sand: 72% resists diagonal slide)
+    if (this.randRange(100) < 72) return;
+
+    const dir = (this.rand() & 1) ? 1 : -1;
+    if (x + dir >= 0 && x + dir < w && (grid[below + dir] === MAT.EMPTY || this.isLiquidMat(grid[below + dir]))) {
+      this.swap(idx, below + dir, stamp);
+    } else if (x - dir >= 0 && x - dir < w && (grid[below - dir] === MAT.EMPTY || this.isLiquidMat(grid[below - dir]))) {
+      this.swap(idx, below - dir, stamp);
+    }
+  }
+
+  private updateRubble(x: number, _y: number, idx: number, stamp: number): void {
+    const w = this.width;
+    const grid = this.grid;
+    const below = idx + w;
+    const belowMat = grid[below];
+    if (belowMat === MAT.FILTER) return;
+
+    if (belowMat === MAT.EMPTY || this.isLiquidMat(belowMat) || this.isGasMat(belowMat)) {
+      this.swap(idx, below, stamp);
+      return;
+    }
+
+    if (this.randRange(100) < 45) return;
+    const dir = (this.rand() & 1) ? 1 : -1;
+    if (x + dir >= 0 && x + dir < w && grid[below + dir] === MAT.EMPTY) {
+      this.swap(idx, below + dir, stamp);
+    } else if (x - dir >= 0 && x - dir < w && grid[below - dir] === MAT.EMPTY) {
+      this.swap(idx, below - dir, stamp);
+    }
+  }
+
+  private updateGunpowder(x: number, y: number, idx: number, stamp: number): void {
+    const l = this.life[idx];
+    if (l > 0) {
+      if (l <= 1) {
+        this.igniteGunpowder(x, y, idx);
+        return;
+      }
+      this.life[idx] = l - 1;
+      return;
+    }
+
+    const w = this.width;
+    const grid = this.grid;
+    const below = idx + w;
+    const belowMat = grid[below];
+    if (belowMat === MAT.FILTER) return;
+
+    if (belowMat === MAT.EMPTY || this.isLiquidMat(belowMat) || this.isGasMat(belowMat)) {
+      this.swap(idx, below, stamp);
+      return;
+    }
+    const dir = (this.rand() & 1) ? 1 : -1;
+    if (x + dir >= 0 && x + dir < w && grid[below + dir] === MAT.EMPTY) {
+      this.swap(idx, below + dir, stamp);
+    } else if (x - dir >= 0 && x - dir < w && grid[below - dir] === MAT.EMPTY) {
+      this.swap(idx, below - dir, stamp);
+    }
+  }
+
+  private updateFuse(x: number, y: number, idx: number): void {
+    const l = this.life[idx];
+    if (l === 0) return;
+
+    const w = this.width;
+    const h = this.height;
+    const grid = this.grid;
+
+    // Emit sparkling golden front while burning
+    if (y > 0 && grid[idx - w] === MAT.EMPTY && this.randRange(100) < 60) {
+      this.setCell(idx - w, MAT.FIRE, 8 + this.randRange(8), 210);
+      this.events.sizzle++;
+    }
+
+    if (l > 1) {
+      this.life[idx] = l - 1;
+      return;
+    }
+
+    // Burned out: ignite adjacent fuse, gunpowder, TNT, oil, nitro, wood (NOT C4!)
+    this.setCell(idx, MAT.SMOKE, 16 + this.randRange(16), 0);
+    for (let dy = -1; dy <= 1; dy++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= h - 2) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nx = x + dx;
+        if (nx < 0 || nx >= w) continue;
+        const nIdx = ny * w + nx;
+        const m = grid[nIdx];
+        if (m === MAT.FUSE && this.life[nIdx] === 0) {
+          this.life[nIdx] = 6;
+        } else if (m === MAT.GUNPOWDER) {
+          this.igniteGunpowder(nx, ny, nIdx);
+        } else if (m === MAT.TNT && this.life[nIdx] === 0) {
+          this.life[nIdx] = 22 + this.randRange(12);
+        } else if (m === MAT.NITRO) {
+          this.detonate(nx, ny, 10);
+        } else if (m === MAT.OIL) {
+          this.setCell(nIdx, MAT.FIRE, 30 + this.randRange(20), 230);
+        } else if (m === MAT.WOOD || m === MAT.GRASS) {
+          this.setCell(nIdx, MAT.EMBER, 50 + this.randRange(40), 200);
+        }
+      }
+    }
+  }
+
+  private updateTnt(x: number, y: number, idx: number): void {
+    const l = this.life[idx];
+    if (l === 0) return;
+    this.events.sizzle++;
+    if (y > 0 && this.grid[idx - this.width] === MAT.EMPTY && this.randRange(100) < 40) {
+      this.setCell(idx - this.width, MAT.FIRE, 10 + this.randRange(10), 210);
+    }
+    if (l <= 1) {
+      this.detonate(x, y, 14, false);
+    } else {
+      this.life[idx] = l - 1;
+    }
+  }
+
+  private updateC4(x: number, y: number, idx: number): void {
+    // life > 0 on C4 is ONLY set by explosion shock (delayed chain detonation)
+    const l = this.life[idx];
+    if (l === 0) return;
+    if (l <= 1) {
+      this.detonate(x, y, 22, true);
+    } else {
+      this.life[idx] = l - 1;
+    }
   }
 
   private updateMetalHeat(x: number, y: number, idx: number): void {
@@ -508,8 +1403,7 @@ export class SandboxSim {
         t = Math.min(240, t + 28);
       } else if (m === MAT.METAL && temp[n] > t + 6) {
         t = Math.min(240, t + ((temp[n] - t) >> 2));
-      } else if (this.isLiquid(m) && t > 50) {
-        // Heated metal warms adjacent water/coffee!
+      } else if (this.isLiquidMat(m) && t > 50) {
         temp[n] = Math.min(235, temp[n] + Math.max(4, (t - 40) >> 3));
       }
     }
@@ -517,43 +1411,33 @@ export class SandboxSim {
     temp[idx] = t;
   }
 
-  private updateGrounds(x: number, y: number, idx: number, stamp: number, _spent: boolean): void {
+  private updateGrounds(x: number, _y: number, idx: number, stamp: number): void {
     const w = this.width;
     const grid = this.grid;
     const below = idx + w;
     const belowMat = grid[below];
 
-    // Grounds NEVER pass through FILTER
     if (belowMat === MAT.FILTER) return;
-
-    // Fall into empty/gas
-    if (belowMat === MAT.EMPTY || belowMat === MAT.SMOKE || belowMat === MAT.STEAM || belowMat === MAT.FIRE) {
+    if (belowMat === MAT.EMPTY || this.isGasMat(belowMat)) {
       this.swap(idx, below, stamp);
       return;
     }
-
-    // Sink slowly in water / coffee / milk / latte
-    if (this.isLiquid(belowMat)) {
-      if (this.randRange(100) < 42) {
-        this.swap(idx, below, stamp);
-      }
+    if (this.isLiquidMat(belowMat)) {
+      if (this.randRange(100) < 42) this.swap(idx, below, stamp);
       return;
     }
 
-    // Pile diagonally (never through filter)
     const dir = (this.rand() & 1) ? 1 : -1;
-    const x1 = x + dir;
-    const x2 = x - dir;
-    if (x1 >= 0 && x1 < w) {
+    if (x + dir >= 0 && x + dir < w) {
       const m1 = grid[below + dir];
-      if (m1 === MAT.EMPTY || (this.isLiquid(m1) && this.randRange(100) < 35)) {
+      if (m1 === MAT.EMPTY || (this.isLiquidMat(m1) && this.randRange(100) < 35)) {
         this.swap(idx, below + dir, stamp);
         return;
       }
     }
-    if (x2 >= 0 && x2 < w) {
+    if (x - dir >= 0 && x - dir < w) {
       const m2 = grid[below - dir];
-      if (m2 === MAT.EMPTY || (this.isLiquid(m2) && this.randRange(100) < 35)) {
+      if (m2 === MAT.EMPTY || (this.isLiquidMat(m2) && this.randRange(100) < 35)) {
         this.swap(idx, below - dir, stamp);
       }
     }
@@ -577,16 +1461,9 @@ export class SandboxSim {
 
     const below = idx + w;
     const belowMat = grid[below];
-
     if (belowMat === MAT.FILTER) return;
 
-    if (
-      belowMat === MAT.EMPTY ||
-      this.isLiquid(belowMat) ||
-      belowMat === MAT.SMOKE ||
-      belowMat === MAT.STEAM ||
-      belowMat === MAT.FIRE
-    ) {
+    if (belowMat === MAT.EMPTY || this.isLiquidMat(belowMat) || this.isGasMat(belowMat)) {
       this.swap(idx, below, stamp);
       return;
     }
@@ -594,22 +1471,17 @@ export class SandboxSim {
     if (wet && this.randRange(100) < 65) return;
 
     const dir = (this.rand() & 1) ? 1 : -1;
-    const x1 = x + dir;
-    const x2 = x - dir;
-
-    if (x1 >= 0 && x1 < w) {
-      const d1 = below + dir;
-      const m1 = grid[d1];
-      if (m1 === MAT.EMPTY || this.isLiquid(m1) || m1 === MAT.SMOKE || m1 === MAT.STEAM) {
-        this.swap(idx, d1, stamp);
+    if (x + dir >= 0 && x + dir < w) {
+      const m1 = grid[below + dir];
+      if (m1 === MAT.EMPTY || this.isLiquidMat(m1) || this.isGasMat(m1)) {
+        this.swap(idx, below + dir, stamp);
         return;
       }
     }
-    if (x2 >= 0 && x2 < w) {
-      const d2 = below - dir;
-      const m2 = grid[d2];
-      if (m2 === MAT.EMPTY || this.isLiquid(m2) || m2 === MAT.SMOKE || m2 === MAT.STEAM) {
-        this.swap(idx, d2, stamp);
+    if (x - dir >= 0 && x - dir < w) {
+      const m2 = grid[below - dir];
+      if (m2 === MAT.EMPTY || this.isLiquidMat(m2) || this.isGasMat(m2)) {
+        this.swap(idx, below - dir, stamp);
       }
     }
   }
@@ -620,7 +1492,6 @@ export class SandboxSim {
     const grid = this.grid;
     const below = idx + w;
     const belowMat = grid[below];
-
     if (belowMat === MAT.FILTER) return;
 
     if (belowMat === MAT.EMPTY || belowMat === MAT.SMOKE || belowMat === MAT.STEAM) {
@@ -647,15 +1518,16 @@ export class SandboxSim {
     const grid = this.grid;
     const below = idx + w;
     const belowMat = grid[below];
-
     if (belowMat === MAT.FILTER) return;
 
-    if (belowMat === MAT.EMPTY || this.isLiquid(belowMat) || belowMat === MAT.SMOKE || belowMat === MAT.STEAM) {
+    if (belowMat === MAT.EMPTY || this.isLiquidMat(belowMat) || this.isGasMat(belowMat)) {
       this.swap(idx, below, stamp);
       return;
     }
 
+    const richSoil = belowMat === MAT.DIRT || belowMat === MAT.MUD;
     const goodSoil =
+      richSoil ||
       belowMat === MAT.SAND ||
       belowMat === MAT.WET_SAND ||
       belowMat === MAT.GRASS ||
@@ -666,12 +1538,15 @@ export class SandboxSim {
     if (goodSoil) {
       const hasWater =
         belowMat === MAT.WET_SAND ||
+        belowMat === MAT.MUD ||
         (y > 0 && grid[idx - w] === MAT.WATER) ||
-        (x > 0 && (grid[idx - 1] === MAT.WATER || grid[idx - 1] === MAT.WET_SAND)) ||
-        (x < w - 1 && (grid[idx + 1] === MAT.WATER || grid[idx + 1] === MAT.WET_SAND));
+        (x > 0 && (grid[idx - 1] === MAT.WATER || grid[idx - 1] === MAT.WET_SAND || grid[idx - 1] === MAT.MUD)) ||
+        (x < w - 1 && (grid[idx + 1] === MAT.WATER || grid[idx + 1] === MAT.WET_SAND || grid[idx + 1] === MAT.MUD));
 
       if (hasWater) {
-        this.setCell(idx, MAT.GRASS, 4 + this.randRange(7), 0);
+        // Grass grows far taller & lusher on DIRT/MUD than on SAND
+        const growthEnergy = richSoil ? 10 + this.randRange(9) : 4 + this.randRange(6);
+        this.setCell(idx, MAT.GRASS, growthEnergy, 0);
         this.events.plant++;
         return;
       }
@@ -706,9 +1581,6 @@ export class SandboxSim {
     }
   }
 
-  /**
-   * Unified liquid physics + temperature + coffee extraction + dilution + latte blending + filter drip.
-   */
   private updateLiquid(x: number, y: number, idx: number, stamp: number, mat: MaterialId): void {
     const w = this.width;
     const h = this.height;
@@ -716,9 +1588,9 @@ export class SandboxSim {
     const life = this.life;
     const temp = this.temp;
 
-    // 1. Temperature dynamics: cool gently, emit steam wisps when hot, boil if very hot
+    // 1. Temperature dynamics for water/coffee/latte/milk
     let t = temp[idx];
-    if (t > 0) {
+    if (t > 0 && mat !== MAT.OIL && mat !== MAT.NITRO && mat !== MAT.MUD) {
       if ((this.tick & 7) === 0) t--;
       if (t >= 220) {
         this.setCell(idx, MAT.STEAM, 50 + this.randRange(45), 140);
@@ -733,7 +1605,17 @@ export class SandboxSim {
       temp[idx] = t;
     }
 
-    // 2. Chemistry with 4-neighbors: extraction, dilution, milk blending, heat transfer
+    // 2. Oil floats on top of water!
+    if (mat === MAT.OIL && y > 0) {
+      const above = idx - w;
+      const am = grid[above];
+      if (am === MAT.WATER || am === MAT.COFFEE || am === MAT.MILK || am === MAT.LATTE) {
+        this.swap(idx, above, stamp);
+        return;
+      }
+    }
+
+    // 3. Chemistry with 4-neighbors
     const nbs = [
       y > 0 ? idx - w : -1,
       idx + w,
@@ -745,8 +1627,30 @@ export class SandboxSim {
       if (nIdx < 0 || nIdx >= this.size) continue;
       const nMat = grid[nIdx];
 
-      if (nMat === MAT.FIRE || nMat === MAT.EMBER) {
-        // Heat up, or boil to steam if fire directly below/adjacent
+      if (mat === MAT.NITRO && (nMat === MAT.FIRE || nMat === MAT.EMBER || nMat === MAT.SPARK || temp[idx] > 90)) {
+        this.detonate(x, y, 10);
+        return;
+      }
+
+      if (mat === MAT.OIL && (nMat === MAT.FIRE || nMat === MAT.EMBER)) {
+        this.setCell(idx, MAT.FIRE, 32 + this.randRange(26), 235);
+        if (y > 0 && grid[idx - w] === MAT.EMPTY) {
+          this.setCell(idx - w, MAT.SMOKE, 45 + this.randRange(40), 0);
+        }
+        this.events.fire++;
+        return;
+      }
+
+      if (mat === MAT.MUD && (nMat === MAT.FIRE || nMat === MAT.EMBER) && this.randRange(100) < 15) {
+        this.setCell(idx, MAT.DIRT, 0, 0);
+        if (y > 0 && grid[idx - w] === MAT.EMPTY) {
+          this.setCell(idx - w, MAT.STEAM, 28 + this.randRange(24), 110);
+          this.events.steam++;
+        }
+        return;
+      }
+
+      if ((mat === MAT.WATER || mat === MAT.COFFEE || mat === MAT.MILK || mat === MAT.LATTE) && (nMat === MAT.FIRE || nMat === MAT.EMBER)) {
         if (nMat === MAT.FIRE) {
           this.setCell(nIdx, MAT.STEAM, 40 + this.randRange(35), 140);
           temp[idx] = Math.min(235, temp[idx] + 75);
@@ -758,7 +1662,6 @@ export class SandboxSim {
       }
 
       if (nMat === MAT.GROUNDS && (mat === MAT.WATER || mat === MAT.COFFEE)) {
-        // Coffee extraction! Hot water extracts ~4x faster than cold water.
         const solubles = life[nIdx];
         if (solubles > 12) {
           const hot = temp[idx] > 65;
@@ -785,22 +1688,18 @@ export class SandboxSim {
         continue;
       }
 
-      if (mat === MAT.COFFEE && nMat === MAT.WATER) {
-        // Dilution: coffee mixes with clear water
-        if (this.randRange(100) < 30 && life[idx] > 14) {
-          const half = life[idx] >> 1;
-          life[idx] = half;
-          grid[nIdx] = MAT.COFFEE;
-          life[nIdx] = half;
-          const avgT = (temp[idx] + temp[nIdx]) >> 1;
-          temp[idx] = avgT;
-          temp[nIdx] = avgT;
-        }
+      if (mat === MAT.COFFEE && nMat === MAT.WATER && this.randRange(100) < 30 && life[idx] > 14) {
+        const half = life[idx] >> 1;
+        life[idx] = half;
+        grid[nIdx] = MAT.COFFEE;
+        life[nIdx] = half;
+        const avgT = (temp[idx] + temp[nIdx]) >> 1;
+        temp[idx] = avgT;
+        temp[nIdx] = avgT;
         continue;
       }
 
       if (mat === MAT.COFFEE && nMat === MAT.COFFEE) {
-        // Smooth strength & temperature diffusion inside brewed pool
         const diff = life[idx] - life[nIdx];
         if (diff > 12 && this.randRange(100) < 35) {
           const step = diff >> 2;
@@ -816,7 +1715,6 @@ export class SandboxSim {
       }
 
       if (mat === MAT.WATER && nMat === MAT.WATER && temp[idx] > temp[nIdx] + 10) {
-        // Heat spreads smoothly through water
         const tStep = (temp[idx] - temp[nIdx]) >> 2;
         temp[idx] -= tStep;
         temp[nIdx] += tStep;
@@ -824,7 +1722,6 @@ export class SandboxSim {
       }
 
       if ((mat === MAT.MILK && nMat === MAT.COFFEE) || (mat === MAT.COFFEE && nMat === MAT.MILK)) {
-        // Milk + Coffee -> Latte!
         if (this.randRange(100) < 40) {
           const strength = mat === MAT.COFFEE ? life[idx] : life[nIdx];
           grid[idx] = MAT.LATTE;
@@ -841,16 +1738,34 @@ export class SandboxSim {
       }
     }
 
-    // 3. Movement: fall down, percolate through grounds bed, drip slowly through FILTER, flow sideways
+    // 4. Movement: fall down, nitro impact check, percolation, filter drip, flow sideways
     const below = idx + w;
     const belowMat = grid[below];
 
     if (belowMat === MAT.EMPTY || belowMat === MAT.SMOKE || belowMat === MAT.STEAM) {
+      if (mat === MAT.NITRO) {
+        life[idx] = Math.min(255, life[idx] + 1); // track fall speed
+      }
       this.swap(idx, below, stamp);
       return;
     }
 
-    // Percolate downward through a bed of coffee grounds (hot water percolates faster!)
+    // Nitro impact detonation!
+    if (mat === MAT.NITRO) {
+      if (life[idx] >= 6) {
+        this.detonate(x, y, 10);
+        return;
+      }
+      life[idx] = 0;
+    }
+
+    // Water sinks under oil
+    if (mat === MAT.WATER && belowMat === MAT.OIL) {
+      this.swap(idx, below, stamp);
+      return;
+    }
+
+    // Percolate downward through coffee grounds
     if ((belowMat === MAT.GROUNDS || belowMat === MAT.SPENT_GROUNDS) && (mat === MAT.WATER || mat === MAT.COFFEE)) {
       const percChance = temp[idx] > 65 ? 11 : 4;
       if (this.randRange(100) < percChance) {
@@ -859,10 +1774,10 @@ export class SandboxSim {
       }
     }
 
-    // Slow drip through FILTER (up to 3 cells thick!)
-    if (belowMat === MAT.FILTER) {
+    // Slow drip through FILTER (up to 3 cells thick)
+    if (belowMat === MAT.FILTER && mat !== MAT.MUD) {
       const dripChance =
-        mat === MAT.MILK || mat === MAT.LATTE ? 5
+        mat === MAT.MILK || mat === MAT.LATTE || mat === MAT.OIL ? 5
         : temp[idx] > 65 ? 14
         : 8;
       if (this.randRange(100) < dripChance) {
@@ -881,14 +1796,16 @@ export class SandboxSim {
       }
     }
 
-    if (belowMat === MAT.FIRE) {
+    if (belowMat === MAT.FIRE && mat !== MAT.OIL && mat !== MAT.NITRO) {
       this.setCell(below, MAT.STEAM, 40 + this.randRange(35), 140);
       this.setCell(idx, MAT.EMPTY, 0, 0);
       this.events.steam++;
       return;
     }
 
-    // Diagonal down
+    // Mud flows very slowly
+    if (mat === MAT.MUD && this.randRange(100) < 70) return;
+
     const dir = (this.rand() & 1) ? 1 : -1;
     if (x + dir >= 0 && x + dir < w && grid[below + dir] === MAT.EMPTY) {
       this.swap(idx, below + dir, stamp);
@@ -899,8 +1816,7 @@ export class SandboxSim {
       return;
     }
 
-    // Horizontal flow (dispersion up to 4 cells)
-    const maxFlow = mat === MAT.MILK ? 3 : 4;
+    const maxFlow = mat === MAT.MUD ? 2 : mat === MAT.MILK ? 3 : 4;
     for (let step = 1; step <= maxFlow; step++) {
       const nx = x + dir * step;
       if (nx < 0 || nx >= w) break;
@@ -910,7 +1826,7 @@ export class SandboxSim {
         this.swap(idx, nIdx, stamp);
         return;
       }
-      if (!this.isLiquid(m)) break;
+      if (!this.isLiquidMat(m)) break;
     }
     for (let step = 1; step <= maxFlow; step++) {
       const nx = x - dir * step;
@@ -921,7 +1837,7 @@ export class SandboxSim {
         this.swap(idx, nIdx, stamp);
         return;
       }
-      if (!this.isLiquid(m)) break;
+      if (!this.isLiquidMat(m)) break;
     }
   }
 
@@ -931,7 +1847,7 @@ export class SandboxSim {
     const life = this.life;
 
     if (life[idx] <= 1 || y <= 0) {
-      if (this.randRange(100) < 28) {
+      if (this.randRange(100) < 32) {
         this.setCell(idx, MAT.SMOKE, 32 + this.randRange(35), 0);
       } else {
         this.setCell(idx, MAT.EMPTY, 0, 0);
@@ -951,8 +1867,31 @@ export class SandboxSim {
       if (nIdx < 0 || nIdx >= this.size) continue;
       const nMat = grid[nIdx];
 
-      if (this.isLiquid(nMat)) {
-        // Fire + Water/Coffee/Milk/Latte -> Steam, fire extinguished
+      if (nMat === MAT.OIL) {
+        this.setCell(nIdx, MAT.FIRE, 34 + this.randRange(26), 235);
+        this.events.fire++;
+      } else if (nMat === MAT.NITRO) {
+        const nx = nIdx % w;
+        const ny = (nIdx - nx) / w;
+        this.detonate(nx, ny, 10);
+        return;
+      } else if (nMat === MAT.GUNPOWDER) {
+        const nx = nIdx % w;
+        const ny = (nIdx - nx) / w;
+        this.igniteGunpowder(nx, ny, nIdx);
+      } else if (nMat === MAT.FUSE && this.life[nIdx] === 0) {
+        this.life[nIdx] = 6;
+        this.events.sizzle++;
+      } else if (nMat === MAT.TNT && this.life[nIdx] === 0) {
+        this.life[nIdx] = 22 + this.randRange(14);
+        this.events.sizzle++;
+      } else if (nMat === MAT.C4) {
+        // Realistic C4: burns slowly on fire, NEVER explodes from fire!
+        if (this.randRange(100) < 3) {
+          this.setCell(nIdx, MAT.FIRE, 24 + this.randRange(20), 210);
+          this.events.fire++;
+        }
+      } else if (nMat === MAT.WATER || nMat === MAT.COFFEE || nMat === MAT.MILK || nMat === MAT.LATTE) {
         this.setCell(nIdx, MAT.STEAM, 45 + this.randRange(45), 140);
         this.setCell(idx, MAT.EMPTY, 0, 0);
         this.events.steam++;
@@ -995,11 +1934,7 @@ export class SandboxSim {
     const life = this.life;
 
     if (life[idx] <= 1) {
-      if (this.randRange(100) < 55) {
-        this.setCell(idx, MAT.ASH, 0, 0);
-      } else {
-        this.setCell(idx, MAT.EMPTY, 0, 0);
-      }
+      this.setCell(idx, this.randRange(100) < 55 ? MAT.ASH : MAT.EMPTY, 0, 0);
       return;
     }
     life[idx]--;
@@ -1024,7 +1959,7 @@ export class SandboxSim {
 
     if (nIdx >= 0 && nIdx < this.size) {
       const nMat = grid[nIdx];
-      if (this.isLiquid(nMat)) {
+      if (nMat === MAT.WATER || nMat === MAT.COFFEE || nMat === MAT.MILK || nMat === MAT.LATTE) {
         this.setCell(idx, MAT.ASH, 0, 0);
         this.setCell(nIdx, MAT.STEAM, 40 + this.randRange(40), 140);
         this.events.steam++;
@@ -1036,6 +1971,12 @@ export class SandboxSim {
         this.events.fire++;
       } else if (nMat === MAT.ICE && this.randRange(100) < 25) {
         this.setCell(nIdx, MAT.WATER, 0, 35);
+      } else if (nMat === MAT.TNT && this.life[nIdx] === 0) {
+        this.life[nIdx] = 24 + this.randRange(12);
+      } else if (nMat === MAT.GUNPOWDER) {
+        const nx = nIdx % w;
+        const ny = (nIdx - nx) / w;
+        this.igniteGunpowder(nx, ny, nIdx);
       }
     }
   }
@@ -1054,9 +1995,7 @@ export class SandboxSim {
     const nx = x + drift;
     if (nx >= 0 && nx < w) {
       const up = (y - 1) * w + nx;
-      if (this.grid[up] === MAT.EMPTY) {
-        this.swap(idx, up, stamp);
-      }
+      if (this.grid[up] === MAT.EMPTY) this.swap(idx, up, stamp);
     }
   }
 
@@ -1103,7 +2042,7 @@ export class SandboxSim {
     life[idx]--;
 
     const dx = this.randRange(3) - 1;
-    const dy = this.randRange(100) < 60 ? 1 : (this.randRange(3) - 1);
+    const dy = this.randRange(3) - 1;
     const nx = x + dx;
     const ny = y + dy;
     if (nx < 0 || nx >= w || ny < 0 || ny >= this.height - 2) {
@@ -1115,6 +2054,24 @@ export class SandboxSim {
     const nMat = grid[nIdx];
     if (nMat === MAT.METAL || nMat === MAT.WATER || nMat === MAT.COFFEE) {
       this.conductElectricity(nx, ny);
+      this.setCell(idx, MAT.EMPTY, 0, 0);
+    } else if (nMat === MAT.C4) {
+      this.detonate(nx, ny, 16);
+      this.setCell(idx, MAT.EMPTY, 0, 0);
+    } else if (nMat === MAT.NITRO) {
+      this.detonate(nx, ny, 10);
+      this.setCell(idx, MAT.EMPTY, 0, 0);
+    } else if (nMat === MAT.TNT && this.life[nIdx] === 0) {
+      this.life[nIdx] = 16 + this.randRange(14);
+      this.setCell(idx, MAT.EMPTY, 0, 0);
+    } else if (nMat === MAT.GUNPOWDER) {
+      this.igniteGunpowder(nx, ny, nIdx);
+      this.setCell(idx, MAT.EMPTY, 0, 0);
+    } else if (nMat === MAT.FUSE && this.life[nIdx] === 0) {
+      this.life[nIdx] = 6;
+      this.setCell(idx, MAT.EMPTY, 0, 0);
+    } else if (nMat === MAT.OIL) {
+      this.setCell(nIdx, MAT.FIRE, 30 + this.randRange(20), 230);
       this.setCell(idx, MAT.EMPTY, 0, 0);
     } else if (nMat === MAT.WOOD || nMat === MAT.GRASS) {
       if (this.randRange(100) < 55) {
@@ -1141,7 +2098,7 @@ export class SandboxSim {
       const n = check[k];
       if (n < 0 || n >= this.size) continue;
       const m = grid[n];
-      if (m === MAT.FIRE || m === MAT.EMBER || m === MAT.LAVA || (this.isLiquid(m) && this.temp[n] > 90)) {
+      if (m === MAT.FIRE || m === MAT.EMBER || m === MAT.LAVA || (this.isLiquidMat(m) && this.temp[n] > 90)) {
         if (this.randRange(100) < 35) {
           this.setCell(idx, MAT.WATER, 0, 10);
           return;
@@ -1165,7 +2122,6 @@ export class SandboxSim {
         regrow[idx] = 0;
         continue;
       }
-
       if (cur === MAT.EMBER || cur === MAT.FIRE) {
         regrow[idx] = 0;
         continue;
@@ -1178,7 +2134,6 @@ export class SandboxSim {
         grid[idx + w] === MAT.EMBER ||
         grid[idx - 1] === MAT.FIRE ||
         grid[idx + 1] === MAT.FIRE;
-
       if (nearFire) continue;
 
       if (regrow[idx] === 0) {
@@ -1208,6 +2163,15 @@ export class SandboxSim {
     const w = this.width;
     const { x0, x1, y0, barY } = this.logo.bounds;
 
+    // Gentle living world around the KLOSOP logo (never runs under prefers-reduced-motion)
+    if (this.lifeSystem.count === 0 && this.tick >= 20) {
+      const floorY = this.height - 6;
+      this.lifeSystem.spawn('caveman', Math.max(18, x0 + 12), Math.max(8, barY - 8), 1, 2);
+      this.lifeSystem.spawn('caveman', Math.min(w - 18, x1 - 14), Math.max(8, barY - 8), 1, 2);
+      this.lifeSystem.spawn('rabbit', 26, floorY - 5, 1, 2);
+      this.lifeSystem.spawn('rabbit', w - 28, floorY - 5, 1, 2);
+    }
+
     if (this.tick % 10 === 0) {
       const leftSide = (this.rand() & 1) === 0;
       const rx = leftSide ? 12 + this.randRange(26) : w - 38 + this.randRange(26);
@@ -1228,16 +2192,20 @@ export class SandboxSim {
     this.attractCooldown = 270;
 
     if (phase === 0) {
-      this.spawnLightningBolt(x0 + 6, barY, 3);
+      // Branching thunderstrike hits the left end of the metal underline
+      this.spawnThunderstrike(x0 + 6, barY);
     } else if (phase === 1) {
+      // Rain + seeds onto left dune
       const gx = 20 + this.randRange(16);
       this.paintCircle(gx, 16, 'water', 5);
       this.paintCircle(gx, 22, 'seed', 3);
     } else if (phase === 2) {
+      // Flame licks center letters
       const fx = Math.floor((x0 + x1) * 0.5) + (this.randRange(24) - 12);
       this.paintCircle(fx, y0 + 12, 'fire', 4);
     } else {
-      this.spawnLightningBolt(x1 - 6, barY, 3);
+      // Thunderstrike hits right end of the metal bar
+      this.spawnThunderstrike(x1 - 6, barY);
     }
   }
 }

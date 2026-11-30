@@ -1,17 +1,31 @@
+import type { AgentRegistry } from './agents';
 import { SandboxAudio } from './audio';
-import { BRUSH_SIZES, TOOL_BY_ID, TOOLS, type ToolId } from './materials';
+import { BRUSH_SIZES, TOOL_BY_ID, TOOL_GROUPS, TOOLS, type ToolGroup, type ToolId } from './materials';
 import { SandboxRenderer } from './render';
 import { SandboxSim } from './sim';
 
-export { BRUSH_SIZES, TOOLS, type ToolId };
+export { BRUSH_SIZES, TOOL_GROUPS, TOOLS, type ToolGroup, type ToolId };
+export { type ExplosionImpulse, type LightningStrikeEvent, type SandboxAgent, type SimCellQuery } from './agents';
+
 export const GRID_W = 280;
 export const GRID_H = 158;
 
+export type SandboxMode = 'hero' | 'full';
+
 export interface SandboxHandle {
+  readonly gridWidth: number;
+  readonly gridHeight: number;
+  readonly agents: AgentRegistry;
+  getAgentCount(): number;
   setTool(id: string): void;
   setBrush(size: number): void;
   paintAt(gridX: number, gridY: number): void;
   hasDrawn(): boolean;
+  setPaused(paused: boolean): void;
+  isPaused(): boolean;
+  stepOnce(): void;
+  toggleLogo(): boolean;
+  clear(): void;
   reset(): void;
   setSoundEnabled(on: boolean): void;
   destroy(): void;
@@ -21,12 +35,35 @@ const STEP_MS = 1000 / 60;
 const IDLE_ATTRACT_MS = 20000;
 const REDUCED_SETTLE_MS = 1600;
 
+function isSingleClickTool(tool: ToolId): boolean {
+  return (
+    tool === 'lightning' ||
+    tool === 'caveman' ||
+    tool === 'rabbit' ||
+    tool === 'bird' ||
+    tool === 'fish'
+  );
+}
+
+function pickGridDimensions(mode: SandboxMode): [number, number] {
+  if (mode === 'hero') return [GRID_W, GRID_H];
+  const isPhone =
+    typeof window !== 'undefined' &&
+    (window.innerWidth <= 720 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches));
+  // Phones get a nimble 300x200 grid (>= 30 fps); desktop gets crisp 480x270 (~16:9)
+  return isPhone ? [300, 200] : [480, 270];
+}
+
 export function mountSandbox(
   canvas: HTMLCanvasElement,
-  opts?: { reducedMotion?: boolean }
+  opts?: { mode?: SandboxMode; reducedMotion?: boolean }
 ): SandboxHandle {
-  const sim = new SandboxSim(GRID_W, GRID_H);
-  const renderer = new SandboxRenderer(canvas, GRID_W, GRID_H);
+  const mode: SandboxMode = opts?.mode ?? 'hero';
+  const [gridW, gridH] = pickGridDimensions(mode);
+
+  const sim = new SandboxSim(gridW, gridH, mode === 'hero');
+  const renderer = new SandboxRenderer(canvas, gridW, gridH);
   const audio = new SandboxAudio();
 
   const mediaReduced =
@@ -37,6 +74,7 @@ export function mountSandbox(
 
   let currentTool: ToolId = 'fire';
   let brushRadius = 4;
+  let paused = false;
 
   let isVisible = true;
   let isTabVisible = typeof document !== 'undefined' ? !document.hidden : true;
@@ -55,38 +93,54 @@ export function mountSandbox(
   let lastInteractionTime = 0;
   let destroyed = false;
 
-  // Sync canvas background from CSS --bg at mount and on 'klosop:theme'
   const syncTheme = () => {
     if (typeof window === 'undefined') return;
     const bg =
       getComputedStyle(canvas).getPropertyValue('--bg').trim() ||
       getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-    if (bg) {
-      renderer.setBackgroundFromCss(bg);
-    }
+    if (bg) renderer.setBackgroundFromCss(bg);
     renderer.render(sim);
   };
 
   syncTheme();
 
-  const onTheme = () => {
-    syncTheme();
-  };
+  const onTheme = () => syncTheme();
 
   const clientToGrid = (clientX: number, clientY: number): [number, number] => {
     const rect = canvas.getBoundingClientRect();
     const nx = (clientX - rect.left) / Math.max(1, rect.width);
     const ny = (clientY - rect.top) / Math.max(1, rect.height);
-    const gx = Math.max(0, Math.min(GRID_W - 1, Math.floor(nx * GRID_W)));
-    const gy = Math.max(0, Math.min(GRID_H - 1, Math.floor(ny * GRID_H)));
+    const gx = Math.max(0, Math.min(gridW - 1, Math.floor(nx * gridW)));
+    const gy = Math.max(0, Math.min(gridH - 1, Math.floor(ny * gridH)));
     return [gx, gy];
+  };
+
+  const dispatchStepAudio = (ev: ReturnType<SandboxSim['step']>) => {
+    if (ev.thunderDelayMs > 0) audio.playThunder(ev.thunderDelayMs);
+    if (ev.boom > 0) audio.playBoom(ev.boom);
+    if (ev.pop > 0) audio.playPowderPop();
+    if (ev.sizzle > 0) audio.playSizzle();
+    if (ev.spark > 0 && ev.thunderDelayMs === 0) audio.playZap();
+    if (ev.steam > 0) audio.playSteamHiss();
+    if (ev.fire > 0) audio.playFireCrackle(ev.fire);
+  };
+
+  const applyShake = () => {
+    if (reducedMotion || sim.shake <= 0.02) {
+      if (canvas.style.transform) canvas.style.transform = '';
+      return;
+    }
+    const maxPx = mode === 'full' ? 7.5 : 2.2;
+    const sx = (Math.random() - 0.5) * 2 * maxPx * sim.shake;
+    const sy = (Math.random() - 0.5) * 2 * maxPx * sim.shake;
+    canvas.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
   };
 
   const markInteraction = () => {
     audio.unlock();
     userInteracted = true;
     lastInteractionTime = performance.now();
-    if (reducedMotion && rafId === 0 && isVisible && isTabVisible) {
+    if (reducedMotion && rafId === 0 && isVisible && isTabVisible && !paused) {
       startLoop();
     }
   };
@@ -108,7 +162,7 @@ export function mountSandbox(
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore synthetic events without active pointer
+      // Ignore synthetic events
     }
 
     const [gx, gy] = clientToGrid(e.clientX, e.clientY);
@@ -116,7 +170,11 @@ export function mountSandbox(
     lastGridY = gy;
     userHasDrawn = true;
     sim.paintLine(gx, gy, gx, gy, activeStrokeTool, brushRadius);
-    audio.playDrawFoley(activeStrokeTool);
+    if (activeStrokeTool === 'lightning') {
+      audio.playThunder(Math.round(45 + (gy / gridH) * 190));
+    } else {
+      audio.playDrawFoley(activeStrokeTool);
+    }
     renderer.render(sim);
   };
 
@@ -125,10 +183,13 @@ export function mountSandbox(
     lastInteractionTime = performance.now();
     activeStrokeTool = resolveStrokeTool(e);
     const [gx, gy] = clientToGrid(e.clientX, e.clientY);
-    sim.paintLine(lastGridX, lastGridY, gx, gy, activeStrokeTool, brushRadius);
+    if (!isSingleClickTool(activeStrokeTool)) {
+      sim.paintLine(lastGridX, lastGridY, gx, gy, activeStrokeTool, brushRadius);
+      audio.playDrawFoley(activeStrokeTool);
+      if (paused) renderer.render(sim);
+    }
     lastGridX = gx;
     lastGridY = gy;
-    audio.playDrawFoley(activeStrokeTool);
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -137,25 +198,18 @@ export function mountSandbox(
     activePointerId = null;
     lastInteractionTime = performance.now();
     try {
-      if (canvas.hasPointerCapture(e.pointerId)) {
-        canvas.releasePointerCapture(e.pointerId);
-      }
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
     } catch {
       // Ignore
     }
   };
 
-  const onContextMenu = (e: MouseEvent) => {
-    e.preventDefault();
-  };
-
-  const onFirstKey = () => {
-    audio.unlock();
-  };
+  const onContextMenu = (e: MouseEvent) => e.preventDefault();
+  const onFirstKey = () => audio.unlock();
 
   const onVisibilityChange = () => {
     isTabVisible = !document.hidden;
-    if (isTabVisible && isVisible) {
+    if (isTabVisible && isVisible && !paused) {
       lastTime = performance.now();
       if (!reducedMotion || isPointerDown) startLoop();
     } else {
@@ -170,7 +224,7 @@ export function mountSandbox(
         const entry = entries[0];
         if (!entry) return;
         isVisible = entry.isIntersecting;
-        if (isVisible && isTabVisible) {
+        if (isVisible && isTabVisible && !paused) {
           lastTime = performance.now();
           if (!reducedMotion || isPointerDown) startLoop();
         } else {
@@ -183,7 +237,7 @@ export function mountSandbox(
   }
 
   const loop = (now: number) => {
-    if (destroyed || !isVisible || !isTabVisible) {
+    if (destroyed || !isVisible || !isTabVisible || paused) {
       rafId = 0;
       return;
     }
@@ -198,37 +252,56 @@ export function mountSandbox(
     accumulator += dt;
 
     const attractActive =
-      !reducedMotion && (!userInteracted || now - lastInteractionTime > IDLE_ATTRACT_MS);
+      mode === 'hero' &&
+      !reducedMotion &&
+      (!userInteracted || now - lastInteractionTime > IDLE_ATTRACT_MS);
 
     let steps = 0;
     let totalFire = 0;
     let totalSpark = 0;
     let totalSteam = 0;
+    let totalBoom = 0;
+    let totalPop = 0;
+    let totalSizzle = 0;
+    let thunderDelayMs = 0;
 
     while (accumulator >= STEP_MS && steps < 3) {
-      if (isPointerDown && activeStrokeTool !== 'lightning') {
+      if (isPointerDown && !isSingleClickTool(activeStrokeTool)) {
         sim.paintCircle(lastGridX, lastGridY, activeStrokeTool, brushRadius);
       }
       const ev = sim.step(attractActive);
       totalFire += ev.fire;
       totalSpark += ev.spark;
       totalSteam += ev.steam;
+      totalBoom += ev.boom;
+      totalPop += ev.pop;
+      totalSizzle += ev.sizzle;
+      if (ev.thunderDelayMs > 0) thunderDelayMs = ev.thunderDelayMs;
       accumulator -= STEP_MS;
       steps++;
     }
 
     if (steps > 0) {
       renderer.render(sim);
-      if (totalSpark > 0) audio.playZap();
-      if (totalSteam > 0) audio.playSteamHiss();
-      if (totalFire > 0) audio.playFireCrackle(totalFire);
+      applyShake();
+      dispatchStepAudio({
+        fire: totalFire,
+        spark: totalSpark,
+        steam: totalSteam,
+        plant: 0,
+        regrow: 0,
+        boom: totalBoom,
+        pop: totalPop,
+        sizzle: totalSizzle,
+        thunderDelayMs,
+      });
     }
 
     rafId = requestAnimationFrame(loop);
   };
 
   const startLoop = () => {
-    if (destroyed || rafId !== 0) return;
+    if (destroyed || rafId !== 0 || paused) return;
     lastTime = performance.now();
     accumulator = 0;
     rafId = requestAnimationFrame(loop);
@@ -255,6 +328,12 @@ export function mountSandbox(
   }
 
   return {
+    gridWidth: gridW,
+    gridHeight: gridH,
+    agents: sim.agents,
+    getAgentCount() {
+      return sim.lifeSystem.count;
+    },
     setTool(id: string) {
       if (id in TOOL_BY_ID) {
         currentTool = id as ToolId;
@@ -270,14 +349,47 @@ export function mountSandbox(
     paintAt(gridX: number, gridY: number) {
       markInteraction();
       userHasDrawn = true;
-      const gx = Math.max(0, Math.min(GRID_W - 1, Math.round(gridX)));
-      const gy = Math.max(0, Math.min(GRID_H - 1, Math.round(gridY)));
+      const gx = Math.max(0, Math.min(gridW - 1, Math.round(gridX)));
+      const gy = Math.max(0, Math.min(gridH - 1, Math.round(gridY)));
       sim.paintLine(gx, gy, gx, gy, currentTool, brushRadius);
-      audio.playDrawFoley(currentTool);
+      if (currentTool === 'lightning') {
+        audio.playThunder(Math.round(45 + (gy / gridH) * 190));
+      } else {
+        audio.playDrawFoley(currentTool);
+      }
       renderer.render(sim);
     },
     hasDrawn() {
       return userHasDrawn;
+    },
+    setPaused(next: boolean) {
+      paused = next;
+      if (paused) stopLoop();
+      else if (isVisible && isTabVisible && !reducedMotion) startLoop();
+    },
+    isPaused() {
+      return paused;
+    },
+    stepOnce() {
+      const ev = sim.step(false);
+      renderer.render(sim);
+      applyShake();
+      dispatchStepAudio(ev);
+    },
+    toggleLogo() {
+      audio.unlock();
+      const on = sim.toggleLogo();
+      renderer.render(sim);
+      audio.playKeycap();
+      return on;
+    },
+    clear() {
+      audio.unlock();
+      userHasDrawn = false;
+      sim.clearChamber();
+      if (sim.logoEnabled) sim.stampLogo();
+      renderer.render(sim);
+      audio.playReset();
     },
     reset() {
       audio.unlock();
@@ -296,6 +408,7 @@ export function mountSandbox(
         observer.disconnect();
         observer = null;
       }
+      canvas.style.transform = '';
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

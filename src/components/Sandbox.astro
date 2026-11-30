@@ -1,17 +1,16 @@
 ---
-import { BRUSH_SIZES, TOOLS } from '../sandbox/materials';
+import { BRUSH_SIZES, TOOL_GROUPS, TOOLS, type ToolGroup } from '../sandbox/materials';
 
 interface Props {
   initialTool?: string;
 }
 
 const { initialTool = 'fire' } = Astro.props;
-const coreTools = TOOLS.filter((t) => t.group === 'core');
-const brewTools = TOOLS.filter((t) => t.group === 'brew');
-const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
+const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS.find((t) => t.id === 'fire')!;
+const initialGroup: ToolGroup = initialDef.group;
 ---
 
-<section class="sb-root" data-sandbox-root data-initial-tool={initialTool}>
+<section class="sb-root" data-sandbox-root data-mode="hero" data-initial-tool={initialDef.id} data-active-group={initialGroup}>
   <a class="sb-skip" href="#about">Skip the sandbox</a>
 
   <div class="sb-header">
@@ -19,14 +18,17 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       <span class="sb-led" aria-hidden="true"></span>
       <span class="sb-readout" data-tool-readout aria-live="polite">{initialDef.hint}</span>
     </div>
-    <div class="sb-hints" aria-hidden="true">
-      <span>DRAG DRAW</span>
-      <span class="sb-sep">/</span>
-      <span>R-CLICK ERASE</span>
-      <span class="sb-sep">/</span>
-      <span>SHIFT+WHEEL BRUSH</span>
+    <div class="sb-header-right">
+      <div class="sb-hints" aria-hidden="true">
+        <span>DRAG DRAW</span>
+        <span class="sb-sep">/</span>
+        <span>R-CLICK ERASE</span>
+        <span class="sb-sep">/</span>
+        <span>SHIFT+WHEEL</span>
+      </div>
+      <div class="sb-mobile-hint" aria-hidden="true">Drag to draw · tap a tool</div>
+      <a class="sb-full-link" href="/sandbox/">Open full sandbox ↗</a>
     </div>
-    <div class="sb-mobile-hint" aria-hidden="true">Drag to draw · tap a tool</div>
   </div>
 
   <div class="sb-stage" data-sandbox-stage>
@@ -58,65 +60,19 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
   </div>
 
   <div class="sb-deck" role="toolbar" aria-label="Sandbox element tools">
-    <div class="sb-row">
-      <div class="sb-keys" role="group" aria-label="Core elements">
-        {coreTools.map((tool) => (
+    <div class="sb-tab-row">
+      <div class="sb-tabs" role="tablist" aria-label="Material categories">
+        {TOOL_GROUPS.map((grp) => (
           <button
             type="button"
-            class="sb-keycap"
-            data-tool={tool.id}
-            data-key={tool.key}
-            data-swatch={tool.swatch}
-            data-hint={tool.hint}
-            aria-pressed={tool.id === initialTool ? 'true' : 'false'}
-            title={`${tool.hint} (${tool.key})`}
-            style={`--swatch: ${tool.swatch};`}
+            class="sb-tab"
+            role="tab"
+            data-group-tab={grp.id}
+            aria-selected={grp.id === initialGroup ? 'true' : 'false'}
           >
-            <span class="sb-key-top">
-              <span class="sb-key-num">{tool.key}</span>
-              <span class="sb-key-dot" aria-hidden="true"></span>
-            </span>
-            <span class="sb-key-label">{tool.label}</span>
-            <span class="sb-key-bar" aria-hidden="true"></span>
+            {grp.label}
           </button>
         ))}
-      </div>
-
-      <button type="button" class="sb-keycap sb-reset-key" data-sandbox-reset title="Reset sandbox (R)">
-        <span class="sb-key-top">
-          <span class="sb-key-num">R</span>
-          <span class="sb-key-dot sb-reset-dot" aria-hidden="true"></span>
-        </span>
-        <span class="sb-key-label" data-reset-label>RESET</span>
-        <span class="sb-key-bar" aria-hidden="true"></span>
-      </button>
-    </div>
-
-    <div class="sb-row sb-row-secondary">
-      <div class="sb-group">
-        <span class="sb-group-label">BREW</span>
-        <div class="sb-keys sb-brew-keys" role="group" aria-label="Coffee brewing materials">
-          {brewTools.map((tool) => (
-            <button
-              type="button"
-              class="sb-keycap sb-brew-cap"
-              data-tool={tool.id}
-              data-key={tool.key}
-              data-swatch={tool.swatch}
-              data-hint={tool.hint}
-              aria-pressed={tool.id === initialTool ? 'true' : 'false'}
-              title={`${tool.hint} (${tool.key})`}
-              style={`--swatch: ${tool.swatch};`}
-            >
-              <span class="sb-key-top">
-                <span class="sb-key-num">{tool.key}</span>
-                <span class="sb-key-dot" aria-hidden="true"></span>
-              </span>
-              <span class="sb-key-label">{tool.label}</span>
-              <span class="sb-key-bar" aria-hidden="true"></span>
-            </button>
-          ))}
-        </div>
       </div>
 
       <div class="sb-group sb-brush-group" role="group" aria-label="Brush size">
@@ -136,11 +92,53 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         </div>
       </div>
     </div>
+
+    <div class="sb-row">
+      {TOOL_GROUPS.map((grp) => (
+        <div
+          class="sb-keys"
+          role="tabpanel"
+          data-group-panel={grp.id}
+          hidden={grp.id !== initialGroup}
+        >
+          {TOOLS.filter((t) => t.group === grp.id).map((tool) => (
+            <button
+              type="button"
+              class="sb-keycap"
+              data-tool={tool.id}
+              data-group={tool.group}
+              data-key={tool.key}
+              data-swatch={tool.swatch}
+              data-hint={tool.hint}
+              aria-pressed={tool.id === initialDef.id ? 'true' : 'false'}
+              title={`${tool.hint} (${tool.key})`}
+              style={`--swatch: ${tool.swatch};`}
+            >
+              <span class="sb-key-top">
+                <span class="sb-key-num">{tool.key}</span>
+                <span class="sb-key-dot" aria-hidden="true"></span>
+              </span>
+              <span class="sb-key-label">{tool.label}</span>
+              <span class="sb-key-bar" aria-hidden="true"></span>
+            </button>
+          ))}
+        </div>
+      ))}
+
+      <button type="button" class="sb-keycap sb-reset-key" data-sandbox-reset title="Reset sandbox (R)">
+        <span class="sb-key-top">
+          <span class="sb-key-num">R</span>
+          <span class="sb-key-dot sb-reset-dot" aria-hidden="true"></span>
+        </span>
+        <span class="sb-key-label" data-reset-label>RESET</span>
+        <span class="sb-key-bar" aria-hidden="true"></span>
+      </button>
+    </div>
   </div>
 </section>
 
 <script>
-  import { BRUSH_SIZES, GRID_H, GRID_W, mountSandbox, type SandboxHandle } from '../sandbox/index';
+  import { BRUSH_SIZES, mountSandbox, type SandboxHandle } from '../sandbox/index';
 
   const mounted = new WeakMap<HTMLElement, { handle: SandboxHandle; cleanup: () => void }>();
 
@@ -153,8 +151,10 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     const readout = root.querySelector<HTMLElement>('[data-tool-readout]');
     if (!canvas) return;
 
-    const handle = mountSandbox(canvas);
+    const handle = mountSandbox(canvas, { mode: 'hero' });
     const toolBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tool]'));
+    const tabBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-group-tab]'));
+    const tabPanels = Array.from(root.querySelectorAll<HTMLElement>('[data-group-panel]'));
     const brushBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-brush]'));
     const resetBtn = root.querySelector<HTMLButtonElement>('[data-sandbox-reset]');
     const resetLabel = root.querySelector<HTMLElement>('[data-reset-label]');
@@ -164,11 +164,11 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     if (brushIdx === -1) brushIdx = 2;
     let currentBrush = brushSizes[brushIdx];
     let currentSwatch = '';
+    let activeGroup = root.dataset.activeGroup || 'boom';
     let pointerOnCanvas = false;
     let lastClientX = 0;
     let lastClientY = 0;
 
-    // Scoped visibility for keyboard shortcuts (>= 50% visible)
     let isHalfVisible = true;
     let viewObserver: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== 'undefined') {
@@ -182,7 +182,6 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       viewObserver.observe(root);
     }
 
-    // Two-press reset confirmation (when user has drawn)
     let resetArmed = false;
     let resetArmTimer: number | null = null;
     const disarmReset = () => {
@@ -207,9 +206,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       handle.reset();
     };
 
-    // Keyboard drawing cursor (grid coordinates)
-    let kbX = Math.floor(GRID_W / 2);
-    let kbY = Math.floor(GRID_H / 2);
+    let kbX = Math.floor(handle.gridWidth / 2);
+    let kbY = Math.floor(handle.gridHeight / 2);
     let canvasFocused = false;
 
     const updateKbCursor = () => {
@@ -219,9 +217,9 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         return;
       }
       const rect = stage.getBoundingClientRect();
-      const x = ((kbX + 0.5) / GRID_W) * rect.width;
-      const y = ((kbY + 0.5) / GRID_H) * rect.height;
-      const cellPx = rect.width / GRID_W;
+      const x = ((kbX + 0.5) / handle.gridWidth) * rect.width;
+      const y = ((kbY + 0.5) / handle.gridHeight) * rect.height;
+      const cellPx = rect.width / handle.gridWidth;
       const cellsDiam = currentBrush === 1 ? 1 : currentBrush * 2 - 1;
       const diamPx = Math.max(12, Math.round(cellsDiam * cellPx));
 
@@ -239,7 +237,7 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         return;
       }
       const rect = stage.getBoundingClientRect();
-      const cellPx = rect.width / GRID_W;
+      const cellPx = rect.width / handle.gridWidth;
       const cellsDiam = currentBrush === 1 ? 1 : currentBrush * 2 - 1;
       const diamPx = Math.max(6, Math.round(cellsDiam * cellPx));
       const x = lastClientX - rect.left;
@@ -248,10 +246,19 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       ring.style.width = `${diamPx}px`;
       ring.style.height = `${diamPx}px`;
       ring.style.transform = `translate(${x - diamPx / 2}px, ${y - diamPx / 2}px)`;
-      if (currentSwatch) {
-        ring.style.setProperty('--ring-color', currentSwatch);
-      }
+      if (currentSwatch) ring.style.setProperty('--ring-color', currentSwatch);
       ring.style.opacity = '1';
+    };
+
+    const selectGroup = (groupId: string) => {
+      activeGroup = groupId;
+      root.dataset.activeGroup = groupId;
+      for (const tab of tabBtns) {
+        tab.setAttribute('aria-selected', tab.dataset.groupTab === groupId ? 'true' : 'false');
+      }
+      for (const panel of tabPanels) {
+        panel.hidden = panel.dataset.groupPanel !== groupId;
+      }
     };
 
     const selectTool = (id: string, notifyEngine = true) => {
@@ -259,6 +266,7 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         const active = btn.dataset.tool === id;
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         if (active) {
+          if (btn.dataset.group) selectGroup(btn.dataset.group);
           if (btn.dataset.swatch) currentSwatch = btn.dataset.swatch;
           if (readout && btn.dataset.hint) readout.textContent = btn.dataset.hint;
         }
@@ -284,6 +292,12 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     selectTool(initialTool, false);
     selectBrush(currentBrush, false);
 
+    const onTabClick = (e: Event) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      const grp = btn.dataset.groupTab;
+      if (grp) selectGroup(grp);
+    };
+
     const onToolClick = (e: Event) => {
       const btn = e.currentTarget as HTMLButtonElement;
       const id = btn.dataset.tool;
@@ -296,19 +310,9 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       if (!Number.isNaN(size)) selectBrush(size, true);
     };
 
-    const onResetClick = () => {
-      requestReset();
-    };
-
-    const onCanvasFocus = () => {
-      canvasFocused = true;
-      updateKbCursor();
-    };
-
-    const onCanvasBlur = () => {
-      canvasFocused = false;
-      updateKbCursor();
-    };
+    const onResetClick = () => requestReset();
+    const onCanvasFocus = () => { canvasFocused = true; updateKbCursor(); };
+    const onCanvasBlur = () => { canvasFocused = false; updateKbCursor(); };
 
     const onCanvasKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -319,7 +323,7 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         updateKbCursor();
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
-        kbX = Math.min(GRID_W - 1, kbX + step);
+        kbX = Math.min(handle.gridWidth - 1, kbX + step);
         updateKbCursor();
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -327,7 +331,7 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         updateKbCursor();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        kbY = Math.min(GRID_H - 3, kbY + step);
+        kbY = Math.min(handle.gridHeight - 3, kbY + step);
         updateKbCursor();
       } else if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault();
@@ -348,12 +352,14 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
         return;
       }
 
-      // Only handle shortcuts when sandbox is >= 50% in view or focus is inside it
       const focusInside = root.contains(document.activeElement);
       if (!isHalfVisible && !focusInside) return;
 
+      // Number keys 1-9, 0 select within the active tab
       const pressed = e.key.toUpperCase();
-      const byKey = toolBtns.find((b) => (b.dataset.key || '').toUpperCase() === pressed);
+      const byKey = toolBtns.find(
+        (b) => b.dataset.group === activeGroup && (b.dataset.key || '').toUpperCase() === pressed
+      );
       if (byKey && byKey.dataset.tool) {
         selectTool(byKey.dataset.tool, true);
         return;
@@ -372,11 +378,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     const onWheel = (e: WheelEvent) => {
       if (!e.shiftKey) return;
       e.preventDefault();
-      if (e.deltaY < 0) {
-        brushIdx = Math.min(brushSizes.length - 1, brushIdx + 1);
-      } else if (e.deltaY > 0) {
-        brushIdx = Math.max(0, brushIdx - 1);
-      }
+      if (e.deltaY < 0) brushIdx = Math.min(brushSizes.length - 1, brushIdx + 1);
+      else if (e.deltaY > 0) brushIdx = Math.max(0, brushIdx - 1);
       selectBrush(brushSizes[brushIdx], true);
     };
 
@@ -397,6 +400,7 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       updateRing();
     };
 
+    tabBtns.forEach((b) => b.addEventListener('click', onTabClick));
     toolBtns.forEach((b) => b.addEventListener('click', onToolClick));
     brushBtns.forEach((b) => b.addEventListener('click', onBrushClick));
     resetBtn?.addEventListener('click', onResetClick);
@@ -410,10 +414,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
 
     const cleanup = () => {
       disarmReset();
-      if (viewObserver) {
-        viewObserver.disconnect();
-        viewObserver = null;
-      }
+      viewObserver?.disconnect();
+      tabBtns.forEach((b) => b.removeEventListener('click', onTabClick));
       toolBtns.forEach((b) => b.removeEventListener('click', onToolClick));
       brushBtns.forEach((b) => b.removeEventListener('click', onBrushClick));
       resetBtn?.removeEventListener('click', onResetClick);
@@ -432,13 +434,13 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
   }
 
   function mountAll() {
-    document.querySelectorAll<HTMLElement>('[data-sandbox-root]').forEach(initRoot);
+    document.querySelectorAll<HTMLElement>('[data-sandbox-root][data-mode="hero"]').forEach(initRoot);
   }
 
   mountAll();
   document.addEventListener('astro:page-load', mountAll);
   document.addEventListener('astro:before-swap', () => {
-    document.querySelectorAll<HTMLElement>('[data-sandbox-root]').forEach((root) => {
+    document.querySelectorAll<HTMLElement>('[data-sandbox-root][data-mode="hero"]').forEach((root) => {
       mounted.get(root)?.cleanup();
     });
   });
@@ -498,7 +500,7 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     padding: 8px 12px;
     background: var(--panel-2);
     border-bottom: 1px solid var(--line);
@@ -532,6 +534,13 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     text-overflow: ellipsis;
   }
 
+  .sb-header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
   .sb-hints {
     display: flex;
     align-items: center;
@@ -539,7 +548,6 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     font-size: 11px;
     color: var(--muted);
     white-space: nowrap;
-    flex-shrink: 0;
   }
 
   .sb-mobile-hint {
@@ -547,6 +555,27 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     font-size: 11px;
     color: var(--muted);
     white-space: nowrap;
+  }
+
+  .sb-full-link {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--signal);
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel);
+  }
+
+  .sb-full-link:hover {
+    border-color: var(--signal);
+  }
+
+  .sb-full-link:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 
   .sb-sep {
@@ -610,20 +639,11 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     transform: translate(-50%, -50%);
   }
 
-  .sb-kb-cursor::before {
-    width: 10px;
-    height: 2px;
-  }
-
-  .sb-kb-cursor::after {
-    width: 2px;
-    height: 10px;
-  }
+  .sb-kb-cursor::before { width: 10px; height: 2px; }
+  .sb-kb-cursor::after { width: 2px; height: 10px; }
 
   @media (hover: none), (pointer: coarse) {
-    .sb-brush-ring {
-      display: none;
-    }
+    .sb-brush-ring { display: none; }
   }
 
   .sb-noscript {
@@ -661,18 +681,60 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     border-top: 1px solid var(--line);
   }
 
+  /* Keep hero deck RESET and brush row clear of the fixed bottom-right H-gate shifter */
+  @media (min-width: 761px) {
+    .sb-deck {
+      padding-right: 210px;
+    }
+  }
+
+  .sb-tab-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sb-tabs {
+    display: flex;
+    gap: 6px;
+  }
+
+  .sb-tab {
+    min-height: 30px;
+    padding: 0 11px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    color: var(--muted);
+    font-family: var(--sb-mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+  }
+
+  .sb-tab[aria-selected='true'] {
+    background: var(--bg);
+    border-color: var(--signal);
+    color: var(--ink);
+  }
+
+  .sb-tab:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
   .sb-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-  }
-
-  .sb-row-secondary {
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-    align-items: center;
   }
 
   .sb-group {
@@ -695,13 +757,17 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     gap: 6px;
   }
 
+  .sb-keys[hidden] {
+    display: none;
+  }
+
   .sb-keycap {
     position: relative;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     min-width: 58px;
-    height: 48px;
+    height: 46px;
     padding: 5px 7px 7px;
     background: var(--panel-2);
     border: 1px solid var(--line);
@@ -712,24 +778,12 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     box-shadow:
       inset 0 1px 0 color-mix(in srgb, var(--ink) 8%, transparent),
       0 3px 0 var(--bg);
-    transition:
-      transform 90ms ease,
-      box-shadow 90ms ease,
-      border-color 120ms ease,
-      background-color 120ms ease;
-  }
-
-  .sb-brew-cap {
-    height: 44px;
-    padding: 4px 7px 6px;
+    transition: transform 90ms ease, box-shadow 90ms ease, border-color 120ms ease;
   }
 
   .sb-keycap:hover {
     transform: translateY(-1px);
     border-color: var(--line-2, var(--muted));
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent),
-      0 4px 0 var(--bg);
   }
 
   .sb-keycap:active,
@@ -772,7 +826,6 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     height: 6px;
     border-radius: 50%;
     background: var(--swatch, var(--muted));
-    box-shadow: 0 0 4px color-mix(in srgb, var(--bg) 70%, transparent);
   }
 
   .sb-keycap[aria-pressed='true'] .sb-key-dot {
@@ -795,15 +848,10 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     height: 2px;
     border-radius: 1px;
     background: transparent;
-    transition: background-color 120ms ease;
   }
 
   .sb-keycap[aria-pressed='true'] .sb-key-bar {
     background: var(--signal);
-  }
-
-  .sb-brush-group {
-    margin-left: auto;
   }
 
   .sb-brush-btns {
@@ -815,8 +863,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 32px;
-    height: 32px;
+    min-width: 30px;
+    height: 30px;
     padding: 0 6px;
     background: var(--panel-2);
     border: 1px solid var(--line);
@@ -826,15 +874,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     font-size: 11px;
     font-weight: 600;
     cursor: pointer;
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--ink) 7%, transparent),
-      0 2px 0 var(--bg);
+    box-shadow: 0 2px 0 var(--bg);
     transition: transform 90ms ease, border-color 120ms ease, color 120ms ease;
-  }
-
-  .sb-mini-key:hover {
-    transform: translateY(-1px);
-    border-color: var(--line-2, var(--muted));
   }
 
   .sb-mini-key[aria-pressed='true'] {
@@ -842,7 +883,6 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     background: var(--bg);
     border-color: var(--signal);
     color: var(--signal);
-    box-shadow: inset 0 2px 4px color-mix(in srgb, var(--bg) 75%, transparent);
   }
 
   .sb-reset-key {
@@ -854,8 +894,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
   }
 
   @media (pointer: coarse) {
+    .sb-tab,
     .sb-keycap,
-    .sb-brew-cap,
     .sb-reset-key,
     .sb-mini-key {
       min-width: 44px;
@@ -867,17 +907,17 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
     .sb-header {
       flex-direction: column;
       align-items: flex-start;
-      gap: 4px;
+      gap: 5px;
       padding: 8px 10px;
     }
 
-    .sb-hints {
-      display: none;
+    .sb-header-right {
+      width: 100%;
+      justify-content: space-between;
     }
 
-    .sb-mobile-hint {
-      display: block;
-    }
+    .sb-hints { display: none; }
+    .sb-mobile-hint { display: block; }
 
     .sb-stage {
       aspect-ratio: 4 / 3;
@@ -890,6 +930,16 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       gap: 8px;
     }
 
+    .sb-tabs {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .sb-tab {
+      min-height: 44px;
+    }
+
     .sb-keys {
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -897,20 +947,11 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       gap: 5px;
     }
 
-    .sb-brew-keys {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
-    .sb-keycap,
-    .sb-brew-cap {
+    .sb-keycap {
       min-width: 44px;
       min-height: 44px;
       height: auto;
       padding: 5px 5px 7px;
-    }
-
-    .sb-key-label {
-      font-size: 11px;
     }
 
     .sb-reset-key {
@@ -928,12 +969,8 @@ const initialDef = TOOLS.find((t) => t.id === initialTool) ?? TOOLS[2];
       gap: 6px;
     }
 
-    .sb-group {
-      width: 100%;
-    }
-
     .sb-brush-group {
-      margin-left: 0;
+      width: 100%;
       flex-direction: column;
       align-items: flex-start;
       gap: 6px;
