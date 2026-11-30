@@ -1,0 +1,43 @@
+---
+import Base from '../layouts/Base.astro';
+import { profile, skills, experience, education } from '../data/profile';
+import { getProjects } from '../lib';
+const projects = (await getProjects()).slice(0, 4);
+---
+<Base title="CV">
+  <h1>{profile.name}</h1>
+  <p class="muted">{[profile.role, profile.location, profile.email].filter(Boolean).join(" · ")}</p>
+  <p class="no-print">
+    <button onclick="window.print()">Print / save as PDF</button>
+    {profile.cvPdf && <> · <a href={profile.cvPdf}>Download PDF</a></>}
+  </p>
+
+  <p style="max-width:65ch">{profile.about[0]}</p>
+
+  {experience.length > 0 && <>
+    <h2>Experience</h2>
+    {experience.map((e) => (
+      <div style="margin-bottom:20px">
+        <strong>{e.title}</strong> — {e.org} <span class="muted">({e.start}–{e.end ?? 'Present'})</span>
+        <ul>{e.points.map((pt) => <li>{pt}</li>)}</ul>
+      </div>
+    ))}
+  </>}
+
+  <h2>Selected projects</h2>
+  <ul>
+    {projects.map((p) => <li><a href={`/projects/${p.id}`}>{p.data.title}</a> — {p.data.summary}</li>)}
+  </ul>
+
+  {skills.length > 0 && <>
+    <h2>Skills</h2>
+    {skills.map((s) => <p><strong>{s.group}:</strong> {s.items.join(', ')}</p>)}
+  </>}
+
+  {education.length > 0 && <>
+    <h2>Education</h2>
+    {education.map((e) => (
+      <p><strong>{e.title}</strong> — {e.org} <span class="muted">({e.start}–{e.end ?? 'Present'})</span>{e.note && <><br />{e.note}</>}</p>
+    ))}
+  </>}
+</Base>

@@ -1,0 +1,29 @@
+---
+import '../styles/global.css';
+import { profile } from '../data/profile';
+interface Props { title?: string; description?: string }
+const { title, description = profile.tagline } = Astro.props;
+const pageTitle = title ? `${title} · ${profile.name}` : `${profile.name} — ${profile.role}`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+  </head>
+  <body>
+    <header class="site">
+      <div class="wrap">
+        <a class="brand" href="/">{profile.name}</a>
+        <nav>
+          <a href="/#projects">Projects</a>
+          <!-- CV link hidden until there is a CV: <a href="/cv">CV</a> -->
+        </nav>
+      </div>
+    </header>
+    <main><div class="wrap"><slot /></div></main>
+    <footer class="site"><div class="wrap">© {new Date().getFullYear()} {profile.name}</div></footer>
+  </body>
+</html>
